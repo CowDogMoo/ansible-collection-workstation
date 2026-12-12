@@ -5,7 +5,8 @@ argument_specs:
     description:
       - Clones the firstmate repository, which upstream documents as its install.
       - Installs the dispatch gate (crew-dispatch.json, ship-harnesses, the PreToolUse hook and its test) into gitignored paths of the checkout and merges the hook entry into .claude/settings.local.json.
-      - Never starts or restarts firstmate sessions, and leaves the checkout's tracked files untouched unless firstmate_update is set.
+      - Updates an existing checkout with firstmate's guarded updater (bin/fm-update.sh) unless firstmate_update is false, failing when the checkout cannot be advanced safely.
+      - Never starts or restarts firstmate sessions.
     options:
       firstmate_username:
         type: str
@@ -26,8 +27,8 @@ argument_specs:
         description: Where the firstmate checkout lives.
       firstmate_update:
         type: bool
-        default: false
-        description: Fetch and check out firstmate_version on an existing checkout.
+        default: true
+        description: Fast-forward an existing checkout and its secondmate homes with bin/fm-update.sh; fails if the checkout cannot be advanced safely.
       firstmate_manage_dependencies:
         type: bool
         default: true

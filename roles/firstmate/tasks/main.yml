@@ -14,21 +14,52 @@
     path: "{{ firstmate_install_dir }}/.git"
   register: firstmate_checkout
 
-# An existing checkout's tracked files are left alone unless firstmate_update is set:
-# it is also a live firstmate home whose state a forced checkout could disturb.
+# Only a missing checkout is cloned. An existing one is also a live firstmate home,
+# so the git module never touches it; firstmate's own updater does, below.
 - name: Clone firstmate
   ansible.builtin.git:
     repo: "{{ firstmate_repo_url }}"
     dest: "{{ firstmate_install_dir }}"
     version: "{{ firstmate_version }}"
-    update: "{{ firstmate_update | bool }}"
+    update: false
   become: "{{ firstmate_username != ansible_facts['user_id'] }}"
   become_user: "{{ firstmate_username }}"
-  when: not firstmate_checkout.stat.exists or firstmate_update | bool
+  when: not firstmate_checkout.stat.exists
   register: firstmate_clone
   retries: 3
   delay: 5
   until: firstmate_clone is not failed
+
+# bin/fm-update.sh is what /updatefirstmate runs: it fast-forwards the default
+# branch from origin (or config/self-update-source) and every registered secondmate
+# home, never forces, merges, or stashes, and leaves gitignored state alone. It
+# exits 0 even when it skips this checkout (dirty, diverged, off the default
+# branch), so a "firstmate: skipped:" line fails here instead of passing silently.
+# A skipped secondmate home is left to firstmate's own reconciliation record.
+- name: Update the existing firstmate checkout
+  ansible.builtin.command:
+    cmd: bin/fm-update.sh
+    chdir: "{{ firstmate_install_dir }}"
+  environment:
+    FM_HOME: "{{ firstmate_install_dir }}"
+  register: firstmate_update_result
+  changed_when: >-
+    firstmate_update_result.stdout is search('^[^ ]+: (updated|reconciled redundant divergence) ', multiline=True)
+  failed_when: >-
+    firstmate_update_result.rc != 0 or
+    firstmate_update_result.stdout is search('^firstmate: skipped: ', multiline=True)
+  become: "{{ firstmate_username != ansible_facts['user_id'] }}"
+  become_user: "{{ firstmate_username }}"
+  when:
+    - firstmate_checkout.stat.exists
+    - firstmate_update | bool
+
+# Restarting secondmates and re-reading AGENTS.md are agent actions the updater
+# leaves to its caller; these lines name who needs which.
+- name: Display firstmate update result
+  ansible.builtin.debug:
+    msg: "{{ firstmate_update_result.stdout_lines }}"
+  when: firstmate_update_result.stdout_lines is defined
 
 - name: Display firstmate checkout
   ansible.builtin.debug:

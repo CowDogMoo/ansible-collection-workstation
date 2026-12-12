@@ -18,8 +18,29 @@ herdr_install: true
 herdr_install_method: "{{ (ansible_facts['os_family'] == 'Darwin') | ternary('homebrew', 'binary') }}"
 
 # Release of herdr to install with the binary method. Changing it also requires a
-# matching entry in herdr_checksums.
-herdr_version: "0.9.3"
+# matching entry in herdr_checksums. With herdr_update on it is a floor: a binary
+# herdr has already updated past it is never downgraded.
+herdr_version: "0.9.5"
+
+# Keep herdr current on every run instead of only installing it when missing.
+# Homebrew installs upgrade the formula. Binary installs run herdr's own
+# `herdr update` from herdr_update_channel, which checks the download's SHA-256
+# against herdr's release manifest.
+herdr_update: true
+
+# Channel `herdr update` follows: "stable", or "preview" for builds from herdr's
+# development branch. Preview needs the binary method; Homebrew only ships stable.
+herdr_update_channel: "stable"
+
+# Pass --handoff to `herdr update` so a running server moves onto the new binary
+# with its panes still running (experimental upstream). Off, the old server keeps
+# running its version until it is next restarted. Neither ever stops a server.
+herdr_update_handoff: false
+
+# Installed on Linux for `herdr update`, which fetches its manifest and the new
+# binary with curl.
+herdr_update_dependencies:
+  - curl
 
 # Directory the herdr binary is installed into. Matches the upstream installer's
 # ~/.local/bin, except for root on Linux, which gets /usr/local/bin so the binary
@@ -74,6 +95,11 @@ herdr_prefix: "ctrl+b"
 # SHA-256 digests of the official release assets, keyed by version then asset name.
 # Taken from the GitHub release metadata for each tag.
 herdr_checksums:
+  "0.9.5":
+    herdr-linux-aarch64: "17d7536f2da50859523680ef279dffcac8e4a235f4e46fe8da6c2ec44141897c"
+    herdr-linux-x86_64: "14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d"
+    herdr-macos-aarch64: "fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2"
+    herdr-macos-x86_64: "5fb0a908ec7f6745e3e245738b06bfad56c46391c391ab3c0955fbead01f1369"
   "0.9.3":
     herdr-linux-aarch64: "4de7aa3e25678812e92960de64f7c2aaa1bca1f0f80a3c5e559837e231e1f5c0"
     herdr-linux-x86_64: "18a8dc65f1c2fa485884344356dea1cfd911c6f06cf46fa78e193f4087f4dba7"

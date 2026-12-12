@@ -13,6 +13,7 @@ herdr_config_upstream_defaults:
   theme_name: "catppuccin"
   theme_auto_switch: false
   prefix: "ctrl+b"
+  update_channel: "stable"
 
 # Staged integrations copy only the hook script, because another role owns the config.
 herdr_integration_specs:

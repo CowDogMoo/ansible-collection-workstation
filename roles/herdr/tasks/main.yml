@@ -6,10 +6,26 @@
     - herdr_install | bool
     - herdr_install_method not in ['binary', 'homebrew']
 
+- name: Fail on unknown update channel
+  ansible.builtin.fail:
+    msg: "herdr_update_channel must be 'stable' or 'preview', got '{{ herdr_update_channel }}'"
+  when: herdr_update_channel not in ['stable', 'preview']
+
+# Homebrew installs refuse `herdr update` and track the formula, which ships stable only.
+- name: Fail on the preview channel with a Homebrew install
+  ansible.builtin.fail:
+    msg: >-
+      herdr_update_channel 'preview' needs herdr_install_method 'binary': herdr's
+      preview builds are only for direct installs, and Homebrew ships stable releases.
+  when:
+    - herdr_install | bool
+    - herdr_install_method == 'homebrew'
+    - herdr_update_channel == 'preview'
+
 - name: Install herdr with Homebrew
   community.general.homebrew:
     name: herdr
-    state: present
+    state: "{{ (herdr_update | bool) | ternary('latest', 'present') }}"
   become: "{{ herdr_username != ansible_facts['user_id'] }}"
   become_user: "{{ herdr_username }}"
   when:
@@ -185,6 +201,40 @@
     backup: "{{ herdr_backup_config | bool }}"
   become: "{{ herdr_username != ansible_facts['user_id'] }}"
   when: herdr_manage_config | bool
+
+- name: Install herdr update dependencies
+  ansible.builtin.package:
+    name: "{{ herdr_update_dependencies }}"
+    state: present
+  become: true
+  when:
+    - herdr_install | bool
+    - herdr_install_method == 'binary'
+    - herdr_update | bool
+    - ansible_facts['os_family'] not in ['Darwin', 'Windows']
+    - herdr_update_dependencies | length > 0
+
+# After config.toml, which carries the channel herdr reads. Run without a terminal,
+# `herdr update` never stops a server: plain, the old server keeps its panes and
+# version; with --handoff, a failed handoff leaves the old server running. It
+# refuses to run inside a herdr pane, which fails here rather than skipping.
+- name: Update herdr from its release channel
+  ansible.builtin.command:
+    argv: "{{ [herdr_binary, 'update'] + ((herdr_update_handoff | bool) | ternary(['--handoff'], [])) }}"
+  register: herdr_self_update
+  changed_when: herdr_self_update.stderr is search('^installed ', multiline=True)
+  become: "{{ herdr_username != ansible_facts['user_id'] }}"
+  become_user: "{{ herdr_username }}"
+  when:
+    - herdr_install | bool
+    - herdr_install_method == 'binary'
+    - herdr_update | bool
+    - herdr_binary_stat.stat.exists
+
+- name: Display herdr update result
+  ansible.builtin.debug:
+    msg: "herdr update: {{ herdr_self_update.stderr_lines | default([]) | select | list | last | default('no output') }}"
+  when: herdr_self_update.stderr_lines is defined
 
 - name: Install herdr agent integrations
   ansible.builtin.include_tasks: integrations.yml

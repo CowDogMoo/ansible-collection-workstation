@@ -166,6 +166,12 @@ firstmate_ship_harnesses:
 herdr_toast_delivery: herdr
 herdr_status_indicators: symbols
 
+# herdr's preview builds, kept current by `herdr update`, which Homebrew installs
+# refuse. Handoff moves the running server onto each new build with its panes.
+herdr_install_method: binary
+herdr_update_channel: preview
+herdr_update_handoff: true
+
 # Tools that would otherwise come from `curl … | sh` installers and unpinned
 # `npm install -g`. mise checks each github: download against the digest GitHub
 # publishes for the release asset, and Renovate proposes bumps after a 7-day wait.

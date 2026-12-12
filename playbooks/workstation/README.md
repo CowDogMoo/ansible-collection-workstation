@@ -141,6 +141,6 @@ This playbook includes the following roles in order:
    [the role's Remote Control guide](../../roles/claude_code/docs/REMOTE_CONTROL.md))
 1. **codex** - Installs the Codex CLI and manages its global `AGENTS.md`,
    execpolicy rules, and hooks (see [the role's README](../../roles/codex/README.md))
-1. **herdr** - Installs herdr and configures it and its agent integrations
-1. **firstmate** - Clones the firstmate agent distro and installs its dispatch gate (no sessions started)
+1. **herdr** - Installs herdr, keeps it current, and configures it and its agent integrations
+1. **firstmate** - Clones the firstmate agent distro, keeps it current with its guarded updater, and installs its dispatch gate (no sessions started)
 1. **go_task** - Installs Go Task runner

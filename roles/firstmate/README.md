@@ -3,7 +3,7 @@
 
 ## Description
 
-Installs the firstmate agent distro by cloning its repository and installs its dispatch gate, without starting sessions
+Installs the firstmate agent distro by cloning its repository, keeps it current with its guarded updater, and installs its dispatch gate, without starting sessions
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Installs the firstmate agent distro by cloning its repository and installs its d
 | `firstmate_repo_url` | str | <code>https://github.com/kunchenguid/firstmate.git</code> | Git repository firstmate is cloned from. |
 | `firstmate_version` | str | <code>main</code> | Branch, tag, or commit checked out on the initial clone. |
 | `firstmate_install_dir` | str | <code>{{ firstmate_user_home }}/firstmate</code> | Where the firstmate checkout lives. |
-| `firstmate_update` | bool | <code>False</code> | Fetch and check out firstmate_version on an existing checkout. |
+| `firstmate_update` | bool | <code>True</code> | Fast-forward an existing checkout and its secondmate homes with bin/fm-update.sh; fails if the checkout cannot be advanced safely. |
 | `firstmate_manage_dependencies` | bool | <code>True</code> | Install firstmate_dependencies with the system package manager (Linux only). |
 | `firstmate_dependencies` | list | <code>&#91;&#93;</code> | Packages installed when firstmate_manage_dependencies is true. |
 | `firstmate_dependencies.0` | str | <code>git</code> | No description |
@@ -70,6 +70,8 @@ Installs the firstmate agent distro by cloning its repository and installs its d
 - **Install firstmate dependencies** (ansible.builtin.package) - Conditional
 - **Check for an existing firstmate checkout** (ansible.builtin.stat)
 - **Clone firstmate** (ansible.builtin.git) - Conditional
+- **Update the existing firstmate checkout** (ansible.builtin.command) - Conditional
+- **Display firstmate update result** (ansible.builtin.debug) - Conditional
 - **Display firstmate checkout** (ansible.builtin.debug)
 - **Install the firstmate dispatch gate** (ansible.builtin.include_tasks)
 

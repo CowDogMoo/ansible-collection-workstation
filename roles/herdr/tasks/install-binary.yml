@@ -29,21 +29,32 @@
     path: "{{ herdr_install_dir }}/herdr"
   register: herdr_installed
 
+# Read-only, so it also runs in check mode, which otherwise reports a reinstall.
 - name: Check installed herdr version
   ansible.builtin.command: "{{ herdr_install_dir }}/herdr --version"
   register: herdr_installed_version
   changed_when: false
   failed_when: false
+  check_mode: false
   when: herdr_installed.stat.exists
 
+# herdr's own updater can move the binary past the pin, to a newer stable or to a
+# preview build, which reports "<base>-preview.<build>" and is newer than its base.
+- name: Read installed herdr release
+  ansible.builtin.set_fact:
+    herdr_installed_release: >-
+      {{ (herdr_installed_version.stdout | default('') | regex_search('[0-9]+[.][0-9]+[.][0-9]+')) | default('', true) }}
+
 # Root installs outside a user's home (e.g. /usr/local/bin) need escalation;
-# installs into the user's own home run as that user.
+# installs into the user's own home run as that user. Only a missing binary or
+# one older than herdr_version is replaced, so a run never downgrades herdr.
 - name: Set herdr install escalation facts
   ansible.builtin.set_fact:
     herdr_install_in_home: "{{ herdr_install_dir.startswith(herdr_user_home) }}"
     herdr_needs_install: >-
       {{ not herdr_installed.stat.exists or
-         (herdr_installed_version.stdout | default('') | trim) != 'herdr ' + herdr_version }}
+         herdr_installed_release | length == 0 or
+         herdr_installed_release is version(herdr_version, '<') }}
 
 - name: Ensure herdr install directory exists
   ansible.builtin.file:
@@ -55,6 +66,8 @@
   become: "{{ herdr_username != ansible_facts['user_id'] or (not herdr_install_in_home and ansible_facts['user_id'] != 'root') }}"
   register: herdr_install_dir_result
 
+# Skipped outright when no install is needed: given a checksum, get_url downloads
+# over an existing dest that does not match it, which would undo herdr's own update.
 # In check mode a missing install dir is never created, so get_url would fail
 # on the absent destination.
 - name: Download herdr release binary
@@ -62,13 +75,15 @@
     url: "{{ herdr_download_base_url }}/v{{ herdr_version }}/{{ herdr_asset }}"
     dest: "{{ herdr_install_dir }}/herdr"
     checksum: "sha256:{{ herdr_checksum }}"
-    force: "{{ herdr_needs_install }}"
+    force: true
     owner: "{{ herdr_install_in_home | ternary(herdr_username, omit) }}"
     group: "{{ herdr_install_in_home | ternary(herdr_usergroup, omit) }}"
     mode: "0755"
   become: "{{ herdr_username != ansible_facts['user_id'] or (not herdr_install_in_home and ansible_facts['user_id'] != 'root') }}"
   register: herdr_download
-  when: not (ansible_check_mode and herdr_install_dir_result is changed)
+  when:
+    - herdr_needs_install | bool
+    - not (ansible_check_mode and herdr_install_dir_result is changed)
   retries: 3
   delay: 5
   until: herdr_download is not failed

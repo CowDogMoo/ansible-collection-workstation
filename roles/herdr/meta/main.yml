@@ -3,7 +3,7 @@ galaxy_info:
   role_name: herdr
   namespace: cowdogmoo
   author: Jayson Grace
-  description: Installs herdr and configures it and its agent integrations
+  description: Installs herdr, keeps it current, and configures it and its agent integrations
   company: CowDogMoo
   license: MIT
   min_ansible_version: "2.15"
