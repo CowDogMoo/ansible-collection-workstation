@@ -84,10 +84,10 @@ by hand.
 | [`claude_code`](roles/claude_code/README.md) | Manages Claude Code CLI configuration including hooks and settings |
 | [`codex`](roles/codex/README.md) | Installs the Codex CLI and manages its global AGENTS.md, execpolicy rules, and hooks |
 | [`fabric`](roles/fabric/README.md) | Installs and configures Daniel Miessler's Fabric AI framework |
-| [`firstmate`](roles/firstmate/README.md) | Installs the firstmate agent distro by cloning its repository and installs its dispatch gate, without starting sessions |
+| [`firstmate`](roles/firstmate/README.md) | Installs the firstmate agent distro by cloning its repository, keeps it current with its guarded updater, and installs its dispatch gate, without starting sessions |
 | [`git_setup`](roles/git_setup/README.md) | Renders ~/.gitconfig with aliases and sane defaults |
 | [`go_task`](roles/go_task/README.md) | Installs go-task (Task runner) on Unix-like and Windows systems |
-| [`herdr`](roles/herdr/README.md) | Installs herdr and configures it and its agent integrations |
+| [`herdr`](roles/herdr/README.md) | Installs herdr, keeps it current, and configures it and its agent integrations |
 | [`logging`](roles/logging/README.md) | Provides flexible logging directories and log rotation for any application or service. |
 | [`mise`](roles/mise/README.md) | Installs the mise polyglot tool version manager, wires it into the user's shell, and installs configured default tools. |
 | [`package_management`](roles/package_management/README.md) | Manage package installations and cleanups on Debian-based and Red Hat-based systems |

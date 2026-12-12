@@ -114,6 +114,27 @@
           rc={{ herdr_user_version.rc }} stdout='{{ herdr_user_version.stdout }}'
           stderr='{{ herdr_user_version.stderr }}'
 
+    # Installed from the 0.9.3 pin, so anything at or past the current default pin
+    # came from `herdr update`, and a re-run did not put the older pin back.
+    - name: Query the self-updated herdr
+      ansible.builtin.command: /opt/herdr-update/herdr --version
+      register: herdr_updated_version
+      changed_when: false
+      failed_when: false
+
+    - name: Assert herdr update moved the binary past its older pin
+      vars:
+        herdr_updated_release: >-
+          {{ (herdr_updated_version.stdout | default('') | regex_search('[0-9]+[.][0-9]+[.][0-9]+')) | default('0.0.0', true) }}
+      ansible.builtin.assert:
+        that:
+          - herdr_updated_version.rc == 0
+          - herdr_updated_release is version(herdr_version, '>=')
+        fail_msg: >-
+          Expected /opt/herdr-update/herdr at {{ herdr_version }} or newer after herdr update,
+          got rc={{ herdr_updated_version.rc }} stdout='{{ herdr_updated_version.stdout }}'
+          stderr='{{ herdr_updated_version.stderr }}'
+
     - name: Check herdr alias links
       ansible.builtin.stat:
         path: "{{ item.dir }}/herder"

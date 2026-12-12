@@ -3,7 +3,7 @@
 
 ## Description
 
-Installs herdr and configures it and its agent integrations
+Installs herdr, keeps it current, and configures it and its agent integrations
 
 ## Requirements
 
@@ -20,7 +20,12 @@ Installs herdr and configures it and its agent integrations
 | `herdr_user_home` | str | <code><multiline value: folded_strip></code> | Home directory of herdr_username. |
 | `herdr_install` | bool | <code>True</code> | Install the herdr binary; set false when herdr comes from elsewhere. |
 | `herdr_install_method` | str | <code>{{ (ansible_facts&#91;'os_family'&#93; == 'Darwin') &#124; ternary('homebrew', 'binary') }}</code> | Install the release binary or the Homebrew formula (homebrew on macOS by default). |
-| `herdr_version` | str | <code>0.9.3</code> | herdr release to install with the binary method. |
+| `herdr_version` | str | <code>0.9.5</code> | herdr release to install with the binary method; never downgrades a binary herdr has updated past it. |
+| `herdr_update` | bool | <code>True</code> | Keep herdr current on every run (brew upgrade, or herdr update for the binary method). |
+| `herdr_update_channel` | str | <code>stable</code> | Channel herdr update follows, written to config.toml; preview needs the binary method. |
+| `herdr_update_handoff` | bool | <code>False</code> | Pass --handoff to herdr update so a running server moves to the new binary with its panes. |
+| `herdr_update_dependencies` | list | <code>&#91;&#93;</code> | Packages herdr update needs on Linux. |
+| `herdr_update_dependencies.0` | str | <code>curl</code> | No description |
 | `herdr_install_dir` | str | <code><multiline value: folded_strip></code> | Directory for the release binary and the herder alias. |
 | `herdr_binary_path` | str | <code></code> | Path to an existing herdr binary; empty finds it automatically. |
 | `herdr_integrations` | list | <code>&#91;&#93;</code> | Agent integrations to install when the agent is present. |
@@ -71,6 +76,7 @@ Installs herdr and configures it and its agent integrations
 | `herdr_config_upstream_defaults.theme_name` | str | `catppuccin` | No description |
 | `herdr_config_upstream_defaults.theme_auto_switch` | bool | `False` | No description |
 | `herdr_config_upstream_defaults.prefix` | str | `ctrl+b` | No description |
+| `herdr_config_upstream_defaults.update_channel` | str | `stable` | No description |
 | `herdr_integration_specs` | dict | `{}` | No description |
 | `herdr_integration_specs.claude` | dict | `{}` | No description |
 | `herdr_integration_specs.claude.agent_dir` | str | `.claude` | No description |
@@ -95,6 +101,7 @@ Installs herdr and configures it and its agent integrations
 - **Fail when no checksum is known for the requested release** (ansible.builtin.fail) - Conditional
 - **Check installed herdr binary** (ansible.builtin.stat)
 - **Check installed herdr version** (ansible.builtin.command) - Conditional
+- **Read installed herdr release** (ansible.builtin.set_fact)
 - **Set herdr install escalation facts** (ansible.builtin.set_fact)
 - **Ensure herdr install directory exists** (ansible.builtin.file)
 - **Download herdr release binary** (ansible.builtin.get_url) - Conditional
@@ -118,6 +125,8 @@ Installs herdr and configures it and its agent integrations
 
 
 - **Fail on unknown install method** (ansible.builtin.fail) - Conditional
+- **Fail on unknown update channel** (ansible.builtin.fail) - Conditional
+- **Fail on the preview channel with a Homebrew install** (ansible.builtin.fail) - Conditional
 - **Install herdr with Homebrew** (community.general.homebrew) - Conditional
 - **Resolve Homebrew prefix** (ansible.builtin.command) - Conditional
 - **Install herdr release binary** (ansible.builtin.include_tasks) - Conditional
@@ -135,6 +144,9 @@ Installs herdr and configures it and its agent integrations
 - **Ensure herdr agent-detection directory exists** (ansible.builtin.file) - Conditional
 - **Install custom herdr agent-detection overrides** (ansible.builtin.copy) - Conditional
 - **Render herdr config.toml** (ansible.builtin.template) - Conditional
+- **Install herdr update dependencies** (ansible.builtin.package) - Conditional
+- **Update herdr from its release channel** (ansible.builtin.command) - Conditional
+- **Display herdr update result** (ansible.builtin.debug) - Conditional
 - **Install herdr agent integrations** (ansible.builtin.include_tasks) - Conditional
 
 ## Example Playbook

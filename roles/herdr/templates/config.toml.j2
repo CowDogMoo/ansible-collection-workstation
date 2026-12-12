@@ -36,6 +36,10 @@
 {%- endif -%}
 {%- if theme -%}{%- set _ = sections.append((['[theme]'] + theme) | join('\n')) -%}{%- endif -%}
 
+{%- if herdr_update_channel != d.update_channel -%}
+{%-   set _ = sections.append('[update]\nchannel = ' ~ (herdr_update_channel | to_json)) -%}
+{%- endif -%}
+
 {%- set keys = [] -%}
 {%- if herdr_prefix != d.prefix -%}
 {%-   set _ = keys.append('prefix = ' ~ (herdr_prefix | to_json)) -%}

@@ -1,7 +1,7 @@
 ---
-# An existing checkout doubles as a live firstmate home, so re-running the role with
-# defaults must leave its HEAD and local files alone.
-- name: Side Effect - existing checkout is left untouched
+# An existing checkout doubles as a live firstmate home, so with firstmate_update
+# off a re-run must leave its HEAD and local files alone.
+- name: Side Effect - existing checkout is left untouched with firstmate_update false
   hosts: all
   vars:
     container_user: "{{ ansible_facts['distribution'] | lower }}"
@@ -34,12 +34,13 @@
         mode: "0644"
       become: true
 
-    - name: Re-run the role with defaults
+    - name: Re-run the role with firstmate_update false
       ansible.builtin.include_role:
         name: cowdogmoo.workstation.firstmate
       vars:
         firstmate_username: "{{ container_user }}"
         firstmate_user_home: "{{ container_home }}"
+        firstmate_update: false
 
     - name: Read the checkout revision after the re-run # noqa: command-instead-of-module
       ansible.builtin.command: git -C {{ firstmate_test_dir | quote }} rev-parse HEAD
@@ -74,6 +75,125 @@
       changed_when: true
       become: true
       become_user: "{{ container_user }}"
+
+# With defaults, a checkout behind origin is fast-forwarded by bin/fm-update.sh.
+- name: Side Effect - a checkout behind origin is updated
+  hosts: all
+  vars:
+    container_user: "{{ ansible_facts['distribution'] | lower }}"
+    container_home: "/home/{{ container_user }}"
+    firstmate_test_dir: "{{ container_home }}/firstmate"
+  tasks:
+    - name: Move the checkout one commit behind origin # noqa: command-instead-of-module
+      ansible.builtin.command: git -C {{ firstmate_test_dir | quote }} reset --quiet --hard HEAD~1
+      changed_when: true
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Re-run the role with defaults
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.firstmate
+      vars:
+        firstmate_username: "{{ container_user }}"
+        firstmate_user_home: "{{ container_home }}"
+
+    # fm-update.sh fetched, so origin/main is the tip it fast-forwarded to.
+    - name: Read the checkout and origin revisions after the update # noqa: command-instead-of-module
+      ansible.builtin.shell: |
+        set -o pipefail
+        git -C {{ firstmate_test_dir | quote }} rev-parse HEAD
+        git -C {{ firstmate_test_dir | quote }} rev-parse origin/main
+        git -C {{ firstmate_test_dir | quote }} status --porcelain | wc -l
+      args:
+        executable: /bin/bash
+      register: firstmate_updated_state
+      changed_when: false
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Assert the checkout was fast-forwarded to origin
+      ansible.builtin.assert:
+        that:
+          - firstmate_update_result is changed
+          - firstmate_updated_state.stdout_lines[0] == firstmate_updated_state.stdout_lines[1]
+          - firstmate_updated_state.stdout_lines[2] | trim == '0'
+        fail_msg: >-
+          The update did not fast-forward the checkout: changed={{ firstmate_update_result is changed }},
+          HEAD, origin/main, dirty count={{ firstmate_updated_state.stdout_lines }},
+          updater output={{ firstmate_update_result.stdout_lines | default([]) }}
+
+# A checkout the updater cannot safely advance fails the run instead of being
+# skipped quietly, and is left exactly as it was.
+- name: Side Effect - a dirty checkout fails the update
+  hosts: all
+  vars:
+    container_user: "{{ ansible_facts['distribution'] | lower }}"
+    container_home: "/home/{{ container_user }}"
+    firstmate_test_dir: "{{ container_home }}/firstmate"
+    firstmate_test_marker: "{{ container_home }}/firstmate/molecule-local-state"
+  tasks:
+    - name: Record the checkout revision # noqa: command-instead-of-module
+      ansible.builtin.command: git -C {{ firstmate_test_dir | quote }} rev-parse HEAD
+      register: firstmate_dirty_before
+      changed_when: false
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Run the role on a dirty checkout and expect a failure
+      block:
+        - name: Create an untracked file in the checkout
+          ansible.builtin.copy:
+            dest: "{{ firstmate_test_marker }}"
+            content: "local state\n"
+            owner: "{{ container_user }}"
+            group: "{{ container_user }}"
+            mode: "0644"
+          become: true
+
+        - name: Re-run the role with defaults
+          ansible.builtin.include_role:
+            name: cowdogmoo.workstation.firstmate
+          vars:
+            firstmate_username: "{{ container_user }}"
+            firstmate_user_home: "{{ container_home }}"
+
+        - name: Fail because the dirty checkout was not reported
+          ansible.builtin.set_fact:
+            firstmate_dirty_failure_missing: true
+      rescue:
+        - name: Record the updater output
+          ansible.builtin.set_fact:
+            firstmate_dirty_output: "{{ ansible_failed_result.stdout | default('') }}"
+      always:
+        - name: Check the untracked file survived
+          ansible.builtin.stat:
+            path: "{{ firstmate_test_marker }}"
+          register: firstmate_dirty_marker
+
+        - name: Remove the untracked file
+          ansible.builtin.file:
+            path: "{{ firstmate_test_marker }}"
+            state: absent
+          become: true
+
+    - name: Read the checkout revision after the failed update # noqa: command-instead-of-module
+      ansible.builtin.command: git -C {{ firstmate_test_dir | quote }} rev-parse HEAD
+      register: firstmate_dirty_after
+      changed_when: false
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Assert the run failed and left the checkout alone
+      ansible.builtin.assert:
+        that:
+          - firstmate_dirty_failure_missing is not defined
+          - "'firstmate: skipped: dirty working tree' in firstmate_dirty_output"
+          - firstmate_dirty_after.stdout == firstmate_dirty_before.stdout
+          - firstmate_dirty_marker.stat.exists
+        fail_msg: >-
+          A dirty checkout did not fail the update cleanly: failed={{ firstmate_dirty_failure_missing is not defined }},
+          output={{ firstmate_dirty_output | default('none') }}, HEAD {{ firstmate_dirty_before.stdout }}
+          -> {{ firstmate_dirty_after.stdout }}, untracked file kept={{ firstmate_dirty_marker.stat.exists }}
 
 # .claude/settings.local.json is merged, never replaced: unrelated keys and hooks
 # survive, the gate entry is added once, and a second run changes nothing.
@@ -216,6 +336,8 @@
 
     - name: Run the role and expect a refusal
       block:
+        # The edited .gitignore makes the checkout dirty, which the update would
+        # report first; this play is about the dispatch gate's refusal.
         - name: Re-run the role with an extra ship harness
           ansible.builtin.include_role:
             name: cowdogmoo.workstation.firstmate
@@ -223,6 +345,7 @@
             firstmate_username: "{{ container_user }}"
             firstmate_user_home: "{{ container_home }}"
             firstmate_ship_harnesses: [claude, molecule-harness]
+            firstmate_update: false
 
         - name: Fail because the role wrote into a tracked path
           ansible.builtin.set_fact:

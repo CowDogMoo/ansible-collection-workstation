@@ -17,10 +17,12 @@ firstmate_version: "main"
 # and the checkout is also the firstmate home (state/, config/, data/ live inside it).
 firstmate_install_dir: "{{ firstmate_user_home }}/firstmate"
 
-# Fetch and check out firstmate_version on an existing checkout. Off by default:
-# firstmate updates its own checkout (/updatefirstmate), and a running fleet keeps
-# local state in it, so the role only clones when the directory is absent.
-firstmate_update: false
+# Update an existing checkout on every run with firstmate's guarded updater
+# (bin/fm-update.sh, the same one /updatefirstmate runs): fast-forward only, from
+# origin or config/self-update-source, and its secondmate homes too. The run fails
+# when the checkout cannot be advanced safely (local changes, a diverged branch).
+# firstmate_version only applies to the initial clone.
+firstmate_update: true
 
 # Install the packages firstmate's scripts need with the system package manager.
 # Linux only: on macOS git comes with the Xcode command line tools and jq from

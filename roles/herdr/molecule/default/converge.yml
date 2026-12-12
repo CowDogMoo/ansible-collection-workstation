@@ -6,9 +6,13 @@
     container_home: "/home/{{ container_user }}"
   tasks:
     # Defaults as root: lands in /usr/local/bin so it is on the default PATH.
+    # herdr_update off here and for the user keeps the pinned version and checksum
+    # assertions exact; the herdr_update case below covers updating.
     - name: Include role under test (root defaults)
       ansible.builtin.include_role:
         name: cowdogmoo.workstation.herdr
+      vars:
+        herdr_update: false
 
     # Unprivileged user: lands in ~/.local/bin, owned by that user, with the
     # opt-in keymap and helpers and non-default UI settings.
@@ -19,10 +23,23 @@
         herdr_username: "{{ container_user }}"
         herdr_usergroup: "{{ container_user }}"
         herdr_user_home: "{{ container_home }}"
+        herdr_update: false
         herdr_tmux_keybindings: true
         herdr_manage_helpers: true
         herdr_toast_delivery: system
         herdr_theme_name: terminal
+
+    # herdr_update on from an older pin, in its own directory: the role installs
+    # 0.9.3 and `herdr update` moves it to the latest stable. The idempotence run
+    # must then neither reinstall the older pin nor report a change. Integrations
+    # are left to the root run so the two binaries never rewrite each other's.
+    - name: Include role under test (herdr_update from an older pin)
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.herdr
+      vars:
+        herdr_version: "0.9.3"
+        herdr_install_dir: /opt/herdr-update
+        herdr_integrations: []
 
     # herdr_install false with no binary at the configured path: the config is
     # still rendered and binary-dependent tasks are skipped instead of failing.
