@@ -1,4 +1,6 @@
 ---
+# Sourced from GitHub so installs do not depend on galaxy.ansible.com. CI
+# installs with --no-deps, so list transitive dependencies here explicitly.
 collections:
   - name: amazon.aws
     source: https://github.com/ansible-collections/amazon.aws.git

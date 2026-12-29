@@ -18,14 +18,14 @@ on:
   workflow_dispatch:
     inputs:
       ROLE:
-        description: 'Role to test'
+        description: "Role to test"
         required: false
-        default: ''
+        default: ""
         type: string
       PLAYBOOK:
-        description: 'Playbook to test'
+        description: "Playbook to test"
         required: false
-        default: ''
+        default: ""
         type: string
 
 concurrency:
@@ -260,8 +260,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: 'pip'
-          cache-dependency-path: '${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}'
+          cache: "pip"
+          cache-dependency-path: "${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}"
 
       - name: Cache Ansible collections
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -278,8 +278,8 @@ jobs:
         working-directory: ${{ env.COLLECTION_PATH }}
         shell: bash
         run: |
-          # A partial Galaxy API response poisons ~/.ansible/galaxy_cache and makes
-          # every later resolve fail, so retry each install against a clean cache.
+          # requirements.yml pulls from GitHub, so retry transient clone failures.
+          # Clearing the cache only matters for anything resolved through Galaxy.
           retry() {
             for attempt in 1 2 3; do
               "$@" && return 0
@@ -392,8 +392,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: 'pip'
-          cache-dependency-path: '${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}'
+          cache: "pip"
+          cache-dependency-path: "${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}"
 
       - name: Cache Ansible collections
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -410,8 +410,8 @@ jobs:
         working-directory: ${{ env.COLLECTION_PATH }}
         shell: bash
         run: |
-          # A partial Galaxy API response poisons ~/.ansible/galaxy_cache and makes
-          # every later resolve fail, so retry each install against a clean cache.
+          # requirements.yml pulls from GitHub, so retry transient clone failures.
+          # Clearing the cache only matters for anything resolved through Galaxy.
           retry() {
             for attempt in 1 2 3; do
               "$@" && return 0
@@ -520,8 +520,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-          cache: 'pip'
-          cache-dependency-path: '${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}'
+          cache: "pip"
+          cache-dependency-path: "${{ env.COLLECTION_PATH }}/${{ env.REQUIREMENTS_FILE }}"
 
       - name: Cache Ansible collections
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -538,8 +538,8 @@ jobs:
         working-directory: ${{ env.COLLECTION_PATH }}
         shell: bash
         run: |
-          # A partial Galaxy API response poisons ~/.ansible/galaxy_cache and makes
-          # every later resolve fail, so retry each install against a clean cache.
+          # requirements.yml pulls from GitHub, so retry transient clone failures.
+          # Clearing the cache only matters for anything resolved through Galaxy.
           retry() {
             for attempt in 1 2 3; do
               "$@" && return 0
