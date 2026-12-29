@@ -594,7 +594,7 @@ loki.process "extra_{{ extra.name }}" {
 // macOS `log stream` escapes slashes in its JSON output.
 loki.process "redact_workstation" {
   stage.replace {
-    expression = `(sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glsa_[A-Za-z0-9_]{20,})`
+    expression = `(?:\b|\\[nrt])(sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glsa_[A-Za-z0-9_]{20,})`
     replace    = "[REDACTED]"
   }
   stage.replace {

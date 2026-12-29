@@ -258,11 +258,12 @@
         - path: Library/Logs/com.openai.codex/2026/codex-0.log
           content: >-
             2026-01-01T00:00:00Z warning keys {{ 'sk-ant-' ~ 'a' * 20 }} {{ 'sk-' ~ 'b' * 24 }} {{ 'ghp_' ~ 'c' * 36 }}
-            {{ 'github_pat_' ~ 'd' * 30 }} {{ 'glsa_' ~ 'e' * 30 }} end
+            {{ 'github_pat_' ~ 'd' * 30 }} {{ 'glsa_' ~ 'e' * 30 }}
+            task-550e8400-e29b-41d4-a716-446655440000 end
         - path: logs/macos-security/events.jsonl
           content: |-
             Filtering the log data using "process == "sudo""
-            {"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer {{ 'f' * 16 }}+\/~=="}
+            {"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer {{ 'f' * 16 }}+\/~==\n{{ 'sk-ant-' ~ 'i' * 20 }}"}
         - path: sample.log
           content: "run --csrf_token {{ 'g' * 8 }}+/~== then Bearer {{ 'h' * 16 }}+/~== end"
         - path: receiver.alloy
@@ -334,10 +335,10 @@
       loop:
         - application: codex
           level: warn
-          line: "2026-01-01T00:00:00Z warning keys [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] end"
+          line: "2026-01-01T00:00:00Z warning keys [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] task-550e8400-e29b-41d4-a716-446655440000 end"
         - application: macos-security
           level: error
-          line: '{"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer [REDACTED]"}'
+          line: '{"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer [REDACTED]\n[REDACTED]"}'
         - application: sample
           level: ""
           line: "run --csrf_token [REDACTED] then Bearer [REDACTED] end"
