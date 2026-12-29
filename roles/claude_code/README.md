@@ -55,6 +55,7 @@ Manages Claude Code CLI configuration including hooks and settings
 | `claude_code_attribution.sessionUrl` | bool | <code>False</code> | No description |
 | `claude_code_skip_dangerous_mode_permission_prompt` | bool | <code>False</code> | No description |
 | `claude_code_additional_settings` | dict | <code>{}</code> | No description |
+| `claude_code_preserve_settings_keys` | list | <code>&#91;&#93;</code> | Top-level settings.json keys whose existing values on the target are kept when the role does not set them. |
 | `claude_code_manage_mcp_servers` | bool | <code>True</code> | No description |
 | `claude_code_mcp_servers` | list | <code>&#91;&#93;</code> | No description |
 | `claude_code_manage_remote_control` | bool | <code>True</code> | On macOS, run claude remote-control hosts as LaunchAgents for the directories in the hosts file. |
@@ -136,6 +137,12 @@ Manages Claude Code CLI configuration including hooks and settings
 - **Install Claude Code rules** (ansible.builtin.copy) - Conditional
 - **Create Claude Code scripts directory** (ansible.builtin.file) - Conditional
 - **Install Claude Code scripts** (ansible.builtin.copy) - Conditional
+- **Reset preserved Claude Code settings** (ansible.builtin.set_fact) - Conditional
+- **Read preserved keys from existing settings.json** (block) - Conditional
+- **Check for existing settings.json before preserving keys** (ansible.builtin.stat)
+- **Read existing settings.json for preserved keys** (ansible.builtin.slurp) - Conditional
+- **Assert existing settings.json holds a JSON object** (ansible.builtin.assert) - Conditional
+- **Extract preserved keys from existing settings.json** (ansible.builtin.set_fact) - Conditional
 - **Check if custom settings.json from source will change (dry-run)** (ansible.builtin.copy) - Conditional
 - **Check if settings.json will change (dry-run)** (ansible.builtin.template) - Conditional
 - **Back up existing settings.json before it is rewritten** (ansible.builtin.include_tasks) - Conditional

@@ -146,6 +146,20 @@ action indefinitely.
   extra frames before the first and after the last action, and name the file for
   what it shows (`login_flow.gif`, not `output.gif`).
 
+## 1Password CLI (`op`)
+
+When `op` uses a 1Password service account, the whole 1Password account is
+capped at 1,000 requests per rolling 24 hours, shared by every session.
+Draining it blocks `op` for everyone for hours.
+
+- Fetch each secret **once** into a variable or env var and reuse it. Never put
+  `op` inside a loop, a polling monitor, or a helper called per iteration.
+- If `op` needs an isolated HOME (it can hang on the interactive
+  `~/.config/op`), use the fixed dir `HOME="$HOME/.local/state/op-home"`, never
+  `HOME=$(mktemp -d)` — a fresh dir per call defeats `op`'s cache.
+- Before a burst of secret lookups, check what is left:
+  `op service-account ratelimit` (the `account` row is the daily cap).
+
 ## Notes
 
 - `git d main` shows the diff against the main branch

@@ -120,3 +120,113 @@
         - v4
       loop_control:
         loop_var: claude_code_backup_version
+
+    # Preserving top-level settings.json keys: seed a synthetic pre-existing file
+    # containing a preserved nested object (with falsy values), a key that the role
+    # overrides via claude_code_additional_settings, an unlisted key that must be
+    # dropped, and an existing hooks block that must not duplicate the role's hooks.
+    - name: Create config directory for settings preservation test
+      ansible.builtin.file:
+        path: "{{ container_home }}/.claude-preserve-existing"
+        state: directory
+        owner: "{{ container_user }}"
+        group: "{{ container_user }}"
+        mode: "0755"
+      become: true
+
+    - name: Seed synthetic existing settings.json for preservation test
+      ansible.builtin.copy:
+        dest: "{{ container_home }}/.claude-preserve-existing/settings.json"
+        owner: "{{ container_user }}"
+        group: "{{ container_user }}"
+        mode: "0644"
+        content: |
+          {
+            "acmeWidgetPolicy": {
+              "allow": ["widgets.example.org"],
+              "mode": "strict",
+              "retries": 0,
+              "enabled": false
+            },
+            "northwindTheme": "light",
+            "ephemeralDropMe": "remove-me",
+            "hooks": {
+              "Stop": [
+                {
+                  "matcher": "",
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "echo existing-hook"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+      become: true
+
+    - name: Render settings.json while preserving selected existing keys
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-existing"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+          - northwindTheme
+          - missingKey
+          - hooks
+        claude_code_additional_settings:
+          northwindTheme: dark
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks:
+          - name: "Preserve test hook"
+            action: notify
+            message: "preserve-hook"
+
+    - name: Re-run preservation scenario to confirm idempotency
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-existing"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+          - northwindTheme
+          - missingKey
+          - hooks
+        claude_code_additional_settings:
+          northwindTheme: dark
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks:
+          - name: "Preserve test hook"
+            action: notify
+            message: "preserve-hook"
+      register: claude_code_preserve_second_run
+
+    - name: Assert preservation scenario is idempotent on the second run
+      ansible.builtin.assert:
+        that:
+          - claude_code_preserve_second_run is not changed
+        fail_msg: "Second run with preserved keys should not report changes"
+        success_msg: "Preserved settings rendering is idempotent"
+
+    - name: Run role again without preserve keys to ensure facts reset cleanly
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-reset"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys: []
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks: []

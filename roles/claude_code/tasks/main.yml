@@ -102,6 +102,61 @@
     - claude_code_manage_scripts | bool
     - claude_code_scripts_src_dir | default('') | length > 0
 
+- name: Reset preserved Claude Code settings
+  ansible.builtin.set_fact:
+    claude_code_preserved_settings: {}
+  when:
+    - claude_code_manage_settings | bool
+    - claude_code_settings_src | default('') | length == 0
+
+- name: Read preserved keys from existing settings.json
+  when:
+    - claude_code_manage_settings | bool
+    - claude_code_settings_src | default('') | length == 0
+    - claude_code_preserve_settings_keys | default([]) | length > 0
+  become: "{{ ansible_facts['os_family'] != 'Darwin' and claude_code_username != ansible_facts['user_id'] }}"
+  block:
+    - name: Check for existing settings.json before preserving keys
+      ansible.builtin.stat:
+        path: "{{ claude_code_config_dir }}/settings.json"
+      register: claude_code_preserve_settings_stat
+
+    - name: Read existing settings.json for preserved keys
+      ansible.builtin.slurp:
+        src: "{{ claude_code_config_dir }}/settings.json"
+      register: claude_code_preserve_settings_raw
+      when:
+        - claude_code_preserve_settings_stat.stat.exists
+        - claude_code_preserve_settings_stat.stat.size > 0
+      no_log: true
+
+    - name: Assert existing settings.json holds a JSON object
+      ansible.builtin.assert:
+        that:
+          - (claude_code_preserve_settings_raw.content | b64decode | from_json) is mapping
+        fail_msg: >-
+          {{ claude_code_config_dir }}/settings.json is not a JSON object;
+          fix it before preserving keys {{ claude_code_preserve_settings_keys | join(', ') }}.
+        quiet: true
+      when:
+        - claude_code_preserve_settings_stat.stat.exists
+        - claude_code_preserve_settings_stat.stat.size > 0
+      no_log: true
+
+    - name: Extract preserved keys from existing settings.json
+      ansible.builtin.set_fact:
+        claude_code_preserved_settings: >-
+          {{
+            (claude_code_preserve_settings_raw.content | b64decode | from_json)
+            | dict2items
+            | selectattr('key', 'in', claude_code_preserve_settings_keys)
+            | items2dict
+          }}
+      when:
+        - claude_code_preserve_settings_stat.stat.exists
+        - claude_code_preserve_settings_stat.stat.size > 0
+      no_log: true
+
 # Both writers below replace settings.json wholesale, so dry-run them first and
 # back up the current file whenever either would change it. A run that targets
 # the wrong host (and so misses its host_vars) would otherwise silently drop

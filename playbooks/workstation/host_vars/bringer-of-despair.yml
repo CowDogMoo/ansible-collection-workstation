@@ -1,7 +1,8 @@
 ---
 # The claude_code role renders settings.json from scratch, so anything not named
-# here is dropped on the next converge. The keys below were previously only in
-# ~/.claude/settings.json and would have been wiped.
+# here (or in claude_code_preserve_settings_keys) is dropped on the next converge.
+# The keys below were previously only in ~/.claude/settings.json and would have
+# been wiped.
 #
 # Claude Code writes most of these itself when you change a setting in the TUI
 # (/config, the theme picker, the model picker). Change one in the app and this
@@ -11,22 +12,40 @@
 # this host opts out of it.
 claude_code_skip_dangerous_mode_permission_prompt: true
 
+# Keep host-private settings from the live settings.json instead of storing them
+# in this repository.
+claude_code_preserve_settings_keys:
+  - autoMode
+
 claude_code_additional_settings:
-  model: "opus[1m]"
-  effortLevel: xhigh
+  effortLevel: high
   modelSettings:
     claude-fable-5-1:
       effortLevel: high
+    claude-opus-5-5:
+      effortLevel: high
+    claude-fable-5-2:
+      effortLevel: high
+    claude-mythos-5-2:
+      effortLevel: high
+    claude-opus-5-6:
+      effortLevel: high
   theme: dark
   tui: fullscreen
+  switchModelsOnFlag: true
   inputNeededNotifEnabled: true
   agentPushNotifEnabled: true
-  enabledPlugins: {}
+  enabledPlugins:
+    "1password@1password": true
   extraKnownMarketplaces:
     cowdogmoo:
       source:
         source: github
         repo: CowDogMoo/squad-skills
+    "1password":
+      source:
+        source: github
+        repo: 1Password/1password-claude-plugin
 
 # Hooks that belong to this machine only, adopted into Ansible so a converge stops
 # wiping them. Before this, they lived only in ~/.claude/settings.json and the
