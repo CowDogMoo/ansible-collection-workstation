@@ -76,6 +76,31 @@ jobs:
           sh -c "$(curl --location https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin v${{ env.TASK_VERSION }}
           task --version
 
+      - name: Fetch remote Taskfiles
+        run: |
+          # Taskfile.yaml includes shared Taskfiles from raw.githubusercontent.com,
+          # so retry transient download failures before running offline from the cache.
+          retry() {
+            local max_attempts=5
+            local delay=5
+            local attempt rc
+            for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+              if "$@"; then
+                return 0
+              else
+                rc=$?
+              fi
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                echo "::warning::$* failed (attempt ${attempt}/${max_attempts}, exit ${rc}), retrying in ${delay}s"
+                sleep "$delay"
+                delay=$((delay * 2))
+              fi
+            done
+            echo "::error::$* failed after ${max_attempts} attempts (exit ${rc})"
+            return "$rc"
+          }
+          retry task -y --timeout 30s --expiry 10m --list-all
+
       - name: Run pre-commit
         run: |
-          task -y run-pre-commit
+          task -y --offline run-pre-commit
