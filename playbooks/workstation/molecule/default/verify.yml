@@ -3,8 +3,10 @@
   hosts: all
   gather_facts: true
   vars:
-    workstation_guard_tasks: "{{ playbook_dir }}/../../tasks/require-host-vars.yml"
-    workstation_guard_host_vars: "{{ playbook_dir }}/../../host_vars"
+    workstation_playbook_root: "{{ (playbook_dir ~ '/../..') | realpath }}"
+    workstation_guard_tasks: "{{ workstation_playbook_root }}/tasks/require-host-vars.yml"
+    workstation_guard_host_vars: "{{ workstation_playbook_root }}/host_vars"
+    workstation_templates_dir: "{{ workstation_playbook_root }}/templates"
     workstation_alloy_loki_username: alloy-workstation
     workstation_alloy_loki_password_ref: op://test/alloy/password
   tasks:
@@ -141,58 +143,55 @@
           - workstation_alloy_password_file_stat.stat.mode == '0600'
         fail_msg: "The Alloy hardening tasks did not write the expected files"
 
-    # The rendered config is a string inside the playbook, so pull it out with the
-    # controller's Python rather than a lookup, which would template it early.
-    - name: Create a controller scratch directory for the Alloy config template
-      ansible.builtin.tempfile:
-        state: directory
-      register: workstation_alloy_template_dir
-      delegate_to: localhost
+    # Render templates/config.alloy.j2 directly for both macOS and Linux targets
+    # (with and without Loki basic auth) and validate every variant with Alloy.
+    - name: Load workstation group_vars defaults for template rendering
+      ansible.builtin.include_vars:
+        file: "{{ workstation_playbook_root }}/group_vars/all.yml"
 
-    - name: Extract alloy_config from the workstation playbook
-      ansible.builtin.command:
-        argv:
-          - "{{ ansible_playbook_python }}"
-          - -c
-          - |
-            import sys, yaml
-            play = yaml.safe_load(open(sys.argv[1]))[0]
-            role = next(r for r in play["roles"] if r["role"] == "grafana.grafana.alloy")
-            open(sys.argv[2], "w").write(role["vars"]["alloy_config"])
-          - "{{ playbook_dir }}/../../workstation.yml"
-          - "{{ workstation_alloy_template_dir.path }}/config.alloy.j2"
-      changed_when: false
-      delegate_to: localhost
-
-    - name: Render the Alloy config with basic auth
+    - name: Render the macOS Alloy config with basic auth
       ansible.builtin.template:
-        src: "{{ workstation_alloy_template_dir.path }}/config.alloy.j2"
-        dest: "{{ workstation_alloy_test_dir.path }}/config.alloy"
+        src: "{{ workstation_templates_dir }}/config.alloy.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/config-darwin-auth.alloy"
         mode: "0644"
+      vars:
+        workstation_alloy_os_family: Darwin
 
     # A fact, not task vars: the fact set by alloy-loki-auth.yml outranks task vars.
     - name: Turn basic auth off
       ansible.builtin.set_fact:
         workstation_alloy_loki_auth_enabled: false
 
-    - name: Render the Alloy config without basic auth
+    - name: Render the macOS Alloy config without basic auth
       ansible.builtin.template:
-        src: "{{ workstation_alloy_template_dir.path }}/config.alloy.j2"
-        dest: "{{ workstation_alloy_test_dir.path }}/config-noauth.alloy"
+        src: "{{ workstation_templates_dir }}/config.alloy.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/config-darwin-noauth.alloy"
         mode: "0644"
+      vars:
+        workstation_alloy_os_family: Darwin
+
+    - name: Render the Linux Alloy config without basic auth
+      ansible.builtin.template:
+        src: "{{ workstation_templates_dir }}/config.alloy.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/config-linux.alloy"
+        mode: "0644"
+      vars:
+        workstation_alloy_os_family: Debian
 
     - name: Read the rendered Alloy configs
       ansible.builtin.slurp:
         src: "{{ workstation_alloy_test_dir.path }}/{{ item }}"
       register: workstation_alloy_rendered
       loop:
-        - config.alloy
-        - config-noauth.alloy
+        - config-darwin-auth.alloy
+        - config-darwin-noauth.alloy
 
     # Whitespace-insensitive, and [^{}] keeps basic_auth a direct child of the
     # endpoint block of loki.write "remote".
     - name: Assert the Loki endpoint carries basic auth only when enabled
       vars:
+        __workstation_alloy_darwin_auth: "{{ workstation_alloy_rendered.results[0].content | b64decode }}"
+        __workstation_alloy_darwin_noauth: "{{ workstation_alloy_rendered.results[1].content | b64decode }}"
         __workstation_alloy_endpoint_open: 'loki\.write\s+"remote"\s*\{\s*endpoint\s*\{[^{}]*'
         __workstation_alloy_endpoint_close: '[^{}]*\}\s*\}'
         __workstation_alloy_basic_auth: >-
@@ -201,19 +200,17 @@
       ansible.builtin.assert:
         that:
           - >-
-            (workstation_alloy_rendered.results[0].content | b64decode) is search(
+            __workstation_alloy_darwin_auth is search(
               __workstation_alloy_endpoint_open ~ __workstation_alloy_basic_auth ~ __workstation_alloy_endpoint_close)
           - >-
-            (workstation_alloy_rendered.results[1].content | b64decode) is search(
+            __workstation_alloy_darwin_noauth is search(
               __workstation_alloy_endpoint_open ~ __workstation_alloy_endpoint_close)
         fail_msg: "The rendered Alloy config has the wrong loki.write endpoint"
 
     # Converge installed the pinned Alloy 1.10.1 in the container. Its validate
     # checks syntax and that every component, block, and attribute name exists
-    # where it is used, so it rejects a misnamed or misplaced basic_auth. It does
-    # not check value types or references; the endpoint regex above pins the
-    # username and password_file values.
-    - name: Check that Alloy accepts the rendered configs
+    # where it is used, so it rejects a misnamed or misplaced block.
+    - name: Check that Alloy accepts every rendered config
       ansible.builtin.command:
         argv:
           - alloy
@@ -221,14 +218,170 @@
           - "{{ workstation_alloy_test_dir.path }}/{{ item }}"
       changed_when: false
       loop:
-        - config.alloy
-        - config-noauth.alloy
+        - config-darwin-auth.alloy
+        - config-darwin-noauth.alloy
+        - config-linux.alloy
 
-    - name: Remove the controller scratch directory
+    # Ship sample logs through the installed Alloy to a second Alloy that stands in
+    # for Loki and echoes what it receives. Both use scratch paths and loopback ports.
+    - name: Require a container for the log shipping check
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['system'] == 'Linux'
+          - ansible_facts['virtualization_type'] in ['docker', 'container', 'containerd', 'podman']
+        fail_msg: "The log shipping check only runs inside the Molecule container"
+
+    # A fact, not task vars: include_vars outranks task vars.
+    - name: Add an extra log source for the log shipping check
+      ansible.builtin.set_fact:
+        workstation_alloy_extra_file_sources:
+          - name: sample
+            path: "{{ workstation_alloy_test_dir.path }}/sample.log"
+            tail_from_end: false
+
+    - name: Create the sample log directories
       ansible.builtin.file:
-        path: "{{ workstation_alloy_template_dir.path }}"
-        state: absent
-      delegate_to: localhost
+        path: "{{ workstation_alloy_test_dir.path }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - Library/Logs/com.openai.codex/2026
+        - logs/macos-security
+
+    # Tokens are assembled here so no credential-shaped string sits in the repo.
+    - name: Write the sample logs and the stand-in Loki config
+      ansible.builtin.copy:
+        dest: "{{ workstation_alloy_test_dir.path }}/{{ item.path }}"
+        content: "{{ item.content }}\n"
+        mode: "0644"
+      loop:
+        - path: Library/Logs/com.openai.codex/2026/codex-0.log
+          content: >-
+            2026-01-01T00:00:00Z warning keys {{ 'sk-ant-' ~ 'a' * 20 }} {{ 'sk-' ~ 'b' * 24 }} {{ 'ghp_' ~ 'c' * 36 }}
+            {{ 'github_pat_' ~ 'd' * 30 }} {{ 'glsa_' ~ 'e' * 30 }}
+            task-550e8400-e29b-41d4-a716-446655440000 end
+        - path: logs/macos-security/events.jsonl
+          content: |-
+            Filtering the log data using "process == "sudo""
+            {"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer {{ 'f' * 16 }}+\/~==\n{{ 'sk-ant-' ~ 'i' * 20 }}"}
+        - path: sample.log
+          content: "run --csrf_token {{ 'g' * 8 }}+/~== then Bearer {{ 'h' * 16 }}+/~== end"
+        - path: receiver.alloy
+          content: |
+            logging {
+              format = "json"
+            }
+            loki.source.api "stub" {
+              http {
+                listen_address = "127.0.0.1"
+                listen_port    = 13100
+              }
+              forward_to = [loki.echo.stub.receiver]
+            }
+            loki.echo "stub" { }
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Render the macOS Alloy config against the stand-in Loki
+      ansible.builtin.template:
+        src: "{{ workstation_templates_dir }}/config.alloy.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/shipper.alloy"
+        mode: "0644"
+      vars:
+        workstation_alloy_os_family: Darwin
+        workstation_alloy_loki_url: http://127.0.0.1:13100/loki/api/v1/push
+
+    - name: Ship the sample logs to the stand-in Loki
+      ansible.builtin.shell:
+        cmd: |
+          timeout 90 alloy run --disable-reporting --server.http.listen-addr=127.0.0.1:13101 \
+            --storage.path=receiver-data receiver.alloy > receiver.out 2>&1 &
+          receiver=$!
+          timeout 90 alloy run --disable-reporting --server.http.listen-addr=127.0.0.1:13102 \
+            --storage.path=shipper-data shipper.alloy > shipper.out 2>&1 &
+          shipper=$!
+          trap 'kill "$receiver" "$shipper"; wait' EXIT
+          for _ in $(seq 60); do
+            [ "$(grep -c '"entry":' receiver.out)" -ge 3 ] && exit 0
+            sleep 1
+          done
+          cat receiver.out shipper.out >&2
+          exit 1
+        chdir: "{{ workstation_alloy_test_dir.path }}"
+      environment:
+        HOME: "{{ workstation_alloy_test_dir.path }}"
+      changed_when: false
+
+    - name: Read what the stand-in Loki received
+      ansible.builtin.slurp:
+        src: "{{ workstation_alloy_test_dir.path }}/receiver.out"
+      register: workstation_alloy_received
+
+    - name: Assert the sample logs arrive labelled and redacted
+      vars:
+        __workstation_alloy_entries: >-
+          {{ (workstation_alloy_received.content | b64decode).splitlines()
+             | select('search', '"entry":') | map('from_json') | list }}
+        __workstation_alloy_entry: >-
+          {{ __workstation_alloy_entries | selectattr('labels', 'search', 'application="' ~ item.application ~ '"') | first }}
+        __workstation_alloy_labels: "{{ dict(__workstation_alloy_entry.labels | regex_findall('(\\w+)=\"([^\"]*)\"')) }}"
+      ansible.builtin.assert:
+        that:
+          - __workstation_alloy_entry.entry == item.line
+          - __workstation_alloy_labels.job == 'workstation'
+          - __workstation_alloy_labels.level | default('') == item.level
+          - "'filename' not in __workstation_alloy_labels"
+        fail_msg: "{{ item.application }} logs reached Loki with the wrong labels or an unredacted credential"
+      loop:
+        - application: codex
+          level: warn
+          line: "2026-01-01T00:00:00Z warning keys [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] task-550e8400-e29b-41d4-a716-446655440000 end"
+        - application: macos-security
+          level: error
+          line: '{"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer [REDACTED]\n[REDACTED]"}'
+        - application: sample
+          level: ""
+          line: "run --csrf_token [REDACTED] then Bearer [REDACTED] end"
+      loop_control:
+        label: "{{ item.application }}"
+
+    - name: Turn the other AI tools source off
+      ansible.builtin.set_fact:
+        workstation_alloy_ship_other_ai_tools: false
+
+    - name: Assert a source that is toggled off is not rendered
+      vars:
+        workstation_alloy_os_family: Darwin
+        __workstation_alloy_toggled_off: "{{ lookup('ansible.builtin.template', workstation_templates_dir ~ '/config.alloy.j2') }}"
+      ansible.builtin.assert:
+        that:
+          - __workstation_alloy_toggled_off is not search('loki\.source\.file\s+"(codex|antigravity)"')
+          - __workstation_alloy_toggled_off is search('loki\.source\.file\s+"claude_desktop"')
+        fail_msg: "Turning workstation_alloy_ship_other_ai_tools off did not remove its sources"
+
+    - name: Render the macOS security log stream LaunchAgent plist
+      ansible.builtin.template:
+        src: "{{ workstation_templates_dir }}/com.cowdogmoo.macos-security-log-stream.plist.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/com.cowdogmoo.macos-security-log-stream.plist"
+        mode: "0644"
+      vars:
+        workstation_macos_security_log_label: com.cowdogmoo.macos-security-log-stream
+        workstation_macos_security_log_dir: "{{ workstation_alloy_test_dir.path }}/logs/macos-security"
+
+    - name: Validate the rendered LaunchAgent plist XML
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_facts['python']['executable'] }}"
+          - -c
+          - |
+            import plistlib, sys
+            data = plistlib.load(open(sys.argv[1], "rb"))
+            assert data["Label"] == "com.cowdogmoo.macos-security-log-stream"
+            assert data["ProgramArguments"][0:2] == ["/usr/bin/log", "stream"]
+            assert data["ProgramArguments"][-2:] == ["--predicate", sys.argv[2]]
+          - "{{ workstation_alloy_test_dir.path }}/com.cowdogmoo.macos-security-log-stream.plist"
+          - "{{ workstation_alloy_macos_security_predicate }}"
+      changed_when: false
 
     - name: Remove the scratch Alloy config directory
       ansible.builtin.file:

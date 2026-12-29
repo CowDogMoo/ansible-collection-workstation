@@ -121,15 +121,28 @@ ansible_become=yes
 This playbook includes the following roles in order:
 
 1. **logging** - Sets up log directories and log rotation
-1. **alloy** - Configures Grafana Alloy for log shipping to Loki. On macOS the
-   playbook also binds Alloy's HTTP server (admin UI) to `127.0.0.1:12345`
-   through Homebrew's `etc/alloy/extra-args.txt`, and when a host sets
-   `workstation_alloy_loki_username` and `workstation_alloy_loki_password_ref`
-   (an `op://` reference) it reads that password once per run, writes it to a
-   0600 `loki-push-password` file beside `config.alloy`, and adds a
-   `basic_auth` block to the Loki endpoint. If the 1Password CLI can't read it
-   (missing, signed out, or no access) and no password file is left from an
-   earlier run, Alloy keeps pushing without credentials
+1. **alloy** - Configures Grafana Alloy (from `templates/config.alloy.j2`) for
+   continuous log shipping to Loki. Ansible run logs keep `job="ansible"`;
+   everything else ships under `job="workstation"`, with common credential
+   patterns redacted and per-file metadata stored as Loki v13 structured
+   metadata. macOS ships Claude Desktop logs, Claude Remote Control
+   (`~/logs/claude-remote-control/*.log`) and local daemon (`~/logs/*.log`)
+   logs, Antigravity and Codex logs, and security events (a scoped
+   Unified Logging LaunchAgent, `com.cowdogmoo.macos-security-log-stream`,
+   writing logrotated NDJSON). Linux ships only the systemd journal: the
+   packaged service runs as the `alloy` system user, whose home holds neither
+   the application logs nor the Ansible run logs. The
+   `workstation_alloy_ship_*` toggles in `group_vars/all.yml` turn each group of
+   workstation sources on or off; override them per host in `host_vars`.
+   On macOS the playbook also binds Alloy's HTTP server (admin UI) to
+   `127.0.0.1:12345` through Homebrew's `etc/alloy/extra-args.txt`, and when a
+   host sets `workstation_alloy_loki_username` and
+   `workstation_alloy_loki_password_ref` (an `op://` reference) it reads that
+   password once per run, writes it to a 0600 `loki-push-password` file beside
+   `config.alloy`, and adds a `basic_auth` block to the Loki endpoint. If the
+   1Password CLI can't read it (missing, signed out, or no access) and no
+   password file is left from an earlier run, Alloy keeps pushing without
+   credentials
 1. **user_setup** - Creates and configures system users
 1. **zsh_setup** - Installs and configures ZSH with Oh-My-Zsh
 1. **asdf** - Installs ASDF version manager and language runtimes

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{{ workstation_macos_security_log_label }}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/log</string>
+        <string>stream</string>
+        <string>--no-backtrace</string>
+        <string>--ignore-dropped</string>
+        <string>--style</string>
+        <string>ndjson</string>
+        <string>--type</string>
+        <string>log</string>
+        <string>--predicate</string>
+        <string>{{ workstation_alloy_macos_security_predicate | e }}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>StandardOutPath</key>
+    <string>{{ workstation_macos_security_log_dir }}/events.jsonl</string>
+    <key>StandardErrorPath</key>
+    <string>{{ workstation_macos_security_log_dir }}/stream.err.log</string>
+</dict>
+</plist>

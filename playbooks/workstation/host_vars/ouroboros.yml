@@ -42,3 +42,9 @@ claude_code_advanced_hooks_overrides:
 antigravity_hooks_overrides:
   stop_sound:
     command: "afplay \"$HOME/Jobs Done.mp3\""
+
+# Per-producer basic auth for Alloy's pushes to Loki. tasks/alloy-loki-auth.yml
+# reads the password and tasks/alloy-harden.yml writes it; see the alloy entry
+# in the playbook README for the fallback when 1Password can't be read.
+workstation_alloy_loki_username: alloy-workstation
+workstation_alloy_loki_password_ref: "op://automation/observability-ingest-alloy-workstation/password"

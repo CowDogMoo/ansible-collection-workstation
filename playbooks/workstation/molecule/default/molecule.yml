@@ -37,6 +37,8 @@ provisioner:
         # The test container has no host_vars file; run on role defaults on
         # purpose rather than tripping the playbook's missing-host_vars guard.
         workstation_allow_missing_host_vars: true
+        # Keep the test container's journal out of production Loki; nothing listens here.
+        workstation_alloy_loki_url: http://127.0.0.1:9/loki/api/v1/push
 
 verifier:
   name: ansible
