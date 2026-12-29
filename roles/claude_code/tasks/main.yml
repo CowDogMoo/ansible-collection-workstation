@@ -130,32 +130,27 @@
         - claude_code_preserve_settings_stat.stat.size > 0
       no_log: true
 
-    - name: Assert existing settings.json holds a JSON object
-      ansible.builtin.assert:
-        that:
-          - (claude_code_preserve_settings_raw.content | b64decode | from_json) is mapping
-        fail_msg: >-
-          {{ claude_code_config_dir }}/settings.json is not a JSON object;
-          fix it before preserving keys {{ claude_code_preserve_settings_keys | join(', ') }}.
-        quiet: true
+    - name: Parse preserved keys from existing settings.json
       when:
         - claude_code_preserve_settings_stat.stat.exists
         - claude_code_preserve_settings_stat.stat.size > 0
-      no_log: true
-
-    - name: Extract preserved keys from existing settings.json
-      ansible.builtin.set_fact:
-        claude_code_preserved_settings: >-
-          {{
-            (claude_code_preserve_settings_raw.content | b64decode | from_json)
-            | dict2items
-            | selectattr('key', 'in', claude_code_preserve_settings_keys)
-            | items2dict
-          }}
-      when:
-        - claude_code_preserve_settings_stat.stat.exists
-        - claude_code_preserve_settings_stat.stat.size > 0
-      no_log: true
+      block:
+        - name: Extract preserved keys from existing settings.json
+          ansible.builtin.set_fact:
+            claude_code_preserved_settings: >-
+              {{
+                (claude_code_preserve_settings_raw.content | b64decode | from_json)
+                | dict2items
+                | selectattr('key', 'in', claude_code_preserve_settings_keys)
+                | items2dict
+              }}
+          no_log: true
+      rescue:
+        - name: Fail when existing settings.json is not a JSON object
+          ansible.builtin.fail:
+            msg: >-
+              {{ claude_code_config_dir }}/settings.json is not a valid JSON object;
+              fix it before preserving keys {{ claude_code_preserve_settings_keys | join(', ') }}.
 
 # Both writers below replace settings.json wholesale, so dry-run them first and
 # back up the current file whenever either would change it. A run that targets

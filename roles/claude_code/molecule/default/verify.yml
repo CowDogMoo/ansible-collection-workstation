@@ -979,7 +979,6 @@
           - "'ephemeralDropMe' not in claude_code_preserve_existing_settings"
           - "'missingKey' not in claude_code_preserve_existing_settings"
           - "'PreToolUse' in claude_code_preserve_existing_settings.hooks"
-          - "'Stop' not in claude_code_preserve_existing_settings.hooks"
         fail_msg: "Existing-file preservation scenario produced unexpected settings: {{ claude_code_preserve_existing_settings }}"
         success_msg: "Preserved keys are kept while role-managed keys win and unlisted keys are dropped"
 

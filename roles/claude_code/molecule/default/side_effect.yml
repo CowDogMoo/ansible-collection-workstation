@@ -123,8 +123,8 @@
 
     # Preserving top-level settings.json keys: seed a synthetic pre-existing file
     # containing a preserved nested object (with falsy values), a key that the role
-    # overrides via claude_code_additional_settings, an unlisted key that must be
-    # dropped, and an existing hooks block that must not duplicate the role's hooks.
+    # overrides via claude_code_additional_settings, and an unlisted key that must
+    # be dropped.
     - name: Create config directory for settings preservation test
       ansible.builtin.file:
         path: "{{ container_home }}/.claude-preserve-existing"
@@ -149,20 +149,7 @@
               "enabled": false
             },
             "northwindTheme": "light",
-            "ephemeralDropMe": "remove-me",
-            "hooks": {
-              "Stop": [
-                {
-                  "matcher": "",
-                  "hooks": [
-                    {
-                      "type": "command",
-                      "command": "echo existing-hook"
-                    }
-                  ]
-                }
-              ]
-            }
+            "ephemeralDropMe": "remove-me"
           }
       become: true
 
@@ -179,7 +166,6 @@
           - acmeWidgetPolicy
           - northwindTheme
           - missingKey
-          - hooks
         claude_code_additional_settings:
           northwindTheme: dark
         claude_code_advanced_hooks: []
@@ -187,6 +173,12 @@
           - name: "Preserve test hook"
             action: notify
             message: "preserve-hook"
+
+    - name: Record settings.json after the first preservation run
+      ansible.builtin.stat:
+        path: "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_first_stat
+      become: true
 
     - name: Re-run preservation scenario to confirm idempotency
       ansible.builtin.include_role:
@@ -201,7 +193,6 @@
           - acmeWidgetPolicy
           - northwindTheme
           - missingKey
-          - hooks
         claude_code_additional_settings:
           northwindTheme: dark
         claude_code_advanced_hooks: []
@@ -209,13 +200,18 @@
           - name: "Preserve test hook"
             action: notify
             message: "preserve-hook"
-      register: claude_code_preserve_second_run
+
+    - name: Record settings.json after the second preservation run
+      ansible.builtin.stat:
+        path: "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_second_stat
+      become: true
 
     - name: Assert preservation scenario is idempotent on the second run
       ansible.builtin.assert:
         that:
-          - claude_code_preserve_second_run is not changed
-        fail_msg: "Second run with preserved keys should not report changes"
+          - claude_code_preserve_second_stat.stat.checksum == claude_code_preserve_first_stat.stat.checksum
+        fail_msg: "Second run with preserved keys should leave settings.json unchanged"
         success_msg: "Preserved settings rendering is idempotent"
 
     - name: Run role again without preserve keys to ensure facts reset cleanly
@@ -230,3 +226,14 @@
         claude_code_preserve_settings_keys: []
         claude_code_advanced_hooks: []
         claude_code_simple_hooks: []
+
+    - name: Check that an unusable settings.json stops the role with a readable message
+      ansible.builtin.include_tasks: preserve-invalid.yml
+      loop:
+        - name: malformed
+          content: '{"acmeWidgetPolicy": "private-marker",}'
+        - name: non-object
+          content: '["private-marker"]'
+      loop_control:
+        loop_var: claude_code_invalid_case
+        label: "{{ claude_code_invalid_case.name }}"

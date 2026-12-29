@@ -44,7 +44,7 @@ sys.stderr.write(msg + '\\n') if msg else None;sys.exit({% if hook.action == 'bl
    | combine(claude_code_additional_settings) %}
 {% set claude_code_preserved_only = (claude_code_preserved_settings | default({}))
    | dict2items
-   | rejectattr('key', 'in', (claude_code_role_settings.keys() | list) + (['hooks'] if hooks_by_event | length > 0 else []))
+   | rejectattr('key', 'in', claude_code_role_settings.keys() | list)
    | items2dict %}
 {% set claude_code_settings_extra = claude_code_role_settings | combine(claude_code_preserved_only) %}
 

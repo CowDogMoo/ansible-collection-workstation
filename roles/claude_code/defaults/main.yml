@@ -1112,7 +1112,8 @@ claude_code_additional_settings: {}
 # the role does not set them. Use this for host-private keys managed outside
 # Ansible that should survive a converge without being stored in inventory. Keys
 # set by the role or in `claude_code_additional_settings` still win; missing keys
-# and a missing settings.json are ignored.
+# and a missing settings.json are ignored. Do not list `hooks` here: the role
+# manages hooks through `claude_code_simple_hooks` and `claude_code_advanced_hooks`.
 claude_code_preserve_settings_keys: []
 
 # MCP Server Management

@@ -141,8 +141,9 @@ Manages Claude Code CLI configuration including hooks and settings
 - **Read preserved keys from existing settings.json** (block) - Conditional
 - **Check for existing settings.json before preserving keys** (ansible.builtin.stat)
 - **Read existing settings.json for preserved keys** (ansible.builtin.slurp) - Conditional
-- **Assert existing settings.json holds a JSON object** (ansible.builtin.assert) - Conditional
-- **Extract preserved keys from existing settings.json** (ansible.builtin.set_fact) - Conditional
+- **Parse preserved keys from existing settings.json** (block) - Conditional
+- **Extract preserved keys from existing settings.json** (ansible.builtin.set_fact)
+- **Fail when existing settings.json is not a JSON object** (ansible.builtin.fail)
 - **Check if custom settings.json from source will change (dry-run)** (ansible.builtin.copy) - Conditional
 - **Check if settings.json will change (dry-run)** (ansible.builtin.template) - Conditional
 - **Back up existing settings.json before it is rewritten** (ansible.builtin.include_tasks) - Conditional
