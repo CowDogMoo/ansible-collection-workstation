@@ -162,3 +162,19 @@
             tool: Bash
             type: command
             command: "echo 'Advanced hook' >&2"
+
+    - name: Test preserving keys when settings.json does not exist yet
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-missing"
+        claude_code_install: false
+        claude_code_simple_hooks: []
+        claude_code_advanced_hooks: []
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+          - northwindFlag
+        claude_code_additional_settings:
+          theme: dark

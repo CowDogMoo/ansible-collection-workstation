@@ -2,6 +2,18 @@
   "shared_quota": false,
   "rules": [
     {
+      "when": "Security work: a security audit or review, vulnerability research or triage, threat modelling, authorized exploit development or CTF work, or security hardening, whether the deliverable is a report or a code change.",
+      "use": [
+        {
+          "harness": "claude",
+          "model": "claude-mythos-5-2",
+          "effort": "high",
+          "provider": "claude"
+        }
+      ],
+      "why": "Mythos is dedicated to security audits, vulnerability research, threat modelling, and hardening work."
+    },
+    {
       "when": "A frontier read-only investigation or design report with unresolved ambiguity, cross-system architecture, novel security or reliability reasoning, or a prior ordinary scout that failed to settle the question. The deliverable is analysis, not a code change.",
       "use": [
         {
@@ -40,16 +52,23 @@
           "model": "opus",
           "effort": "xhigh",
           "provider": "claude"
+        },
+        {
+          "harness": "agy",
+          "model": "gemini-4-neon-xhigh",
+          "effort": "high",
+          "provider": "agy",
+          "quota_scope": "gemini"
         }
       ],
-      "why": "Local and community evidence was strongest for Sol as a reviewer, with Opus as the same-class independent fallback. Keep review effort high because finding subtle omissions matters more than patch speed."
+      "why": "Local and community evidence was strongest for Sol as a reviewer, with Opus and Gemini 4 Neon as same-class independent fallbacks. Keep review effort high because finding subtle omissions matters more than patch speed."
     },
     {
       "when": "A read-only investigation, audit, documentation search, log analysis, repository survey, or ordinary second opinion whose deliverable is a written report and which does not require the frontier tier.",
       "use": [
         {
           "harness": "agy",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-neon-high",
           "effort": "high",
           "provider": "agy",
           "quota_scope": "gemini"
@@ -67,7 +86,7 @@
           "provider": "claude"
         }
       ],
-      "why": "Argon is Google's general software and knowledge-work lane and is a better default scout than the newer Carbon tier. Sol and Opus keep the lane resilient when their live quota and runway are healthier."
+      "why": "Gemini 4 Neon is the general software and knowledge-work lane and a better default scout than the newer Carbon tier. Sol and Opus keep the lane resilient when their live quota and runway are healthier."
     },
     {
       "when": "A frontend, UI, browser-automation, visual-debugging, or computer-use implementation task where understanding rendered state and interaction behavior is central to the change.",
@@ -79,13 +98,14 @@
           "provider": "codex"
         },
         {
-          "harness": "claude",
-          "model": "sonnet",
+          "harness": "agy",
+          "model": "gemini-4-neon-high",
           "effort": "high",
-          "provider": "claude"
+          "provider": "agy",
+          "quota_scope": "gemini"
         }
       ],
-      "why": "Terra is the specialized visual and computer-use lane; Sonnet supplies a fast, capable same-class fallback when Codex quota or runway cannot support the task."
+      "why": "Terra is the specialized visual and computer-use lane; Gemini 4 Neon supplies the fallback in place of Sonnet when Codex quota or runway cannot support the task."
     },
     {
       "when": "A complex implementation with ambiguous requirements, hard debugging, a multi-subsystem change, architecture work, migration, substantial refactor, or meaningful blast radius.",
@@ -101,9 +121,16 @@
           "model": "gpt-6.1-sol",
           "effort": "high",
           "provider": "codex"
+        },
+        {
+          "harness": "agy",
+          "model": "gemini-4-carbon-high",
+          "effort": "high",
+          "provider": "agy",
+          "quota_scope": "gemini"
         }
       ],
-      "why": "Opus and Sol are the reliable long-horizon implementation pair. High effort preserves the reasoning class while live quota and feasible runway decide which provider takes the task."
+      "why": "Opus, Sol, and Gemini 4 Carbon cover long-horizon implementation work. High effort preserves the reasoning class while live quota and feasible runway decide which provider takes the task."
     },
     {
       "when": "A well-understood, bounded implementation with explicit acceptance criteria, a small or moderate diff, and a concrete verification path.",
@@ -115,13 +142,14 @@
           "provider": "codex"
         },
         {
-          "harness": "claude",
-          "model": "sonnet",
-          "effort": "medium",
-          "provider": "claude"
+          "harness": "agy",
+          "model": "gemini-4-neon-high",
+          "effort": "high",
+          "provider": "agy",
+          "quota_scope": "gemini"
         }
       ],
-      "why": "Sol is the balanced coding default and Sonnet is the speed-oriented peer. Medium effort avoids the overengineering seen on routine tasks at unnecessarily high effort."
+      "why": "Sol is the balanced coding default and Gemini 4 Neon is the efficient peer in place of Sonnet. Medium effort on Sol avoids the overengineering seen on routine tasks at unnecessarily high effort."
     },
     {
       "when": "A low-consequence mechanical task such as deterministic extraction, repetitive transformation, obvious boilerplate, formatting, or triage with a strong automated verifier and no architectural judgment.",
@@ -134,13 +162,13 @@
         },
         {
           "harness": "agy",
-          "model": "gemini-3.8-flash-medium",
+          "model": "gemini-4-hydrogen-medium",
           "effort": "medium",
           "provider": "agy",
           "quota_scope": "gemini"
         }
       ],
-      "why": "Luna and Flash are reserved for fast, verifiable mechanical work; they must not be used as quota-driven substitutes for tasks requiring a stronger reasoning class."
+      "why": "Luna and Hydrogen are reserved for fast, verifiable mechanical work; they must not be used as quota-driven substitutes for tasks requiring a stronger reasoning class."
     }
   ],
   "default": [

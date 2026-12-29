@@ -120,3 +120,120 @@
         - v4
       loop_control:
         loop_var: claude_code_backup_version
+
+    # Preserving top-level settings.json keys: seed a synthetic pre-existing file
+    # containing a preserved nested object (with falsy values), a key that the role
+    # overrides via claude_code_additional_settings, and an unlisted key that must
+    # be dropped.
+    - name: Create config directory for settings preservation test
+      ansible.builtin.file:
+        path: "{{ container_home }}/.claude-preserve-existing"
+        state: directory
+        owner: "{{ container_user }}"
+        group: "{{ container_user }}"
+        mode: "0755"
+      become: true
+
+    - name: Seed synthetic existing settings.json for preservation test
+      ansible.builtin.copy:
+        dest: "{{ container_home }}/.claude-preserve-existing/settings.json"
+        owner: "{{ container_user }}"
+        group: "{{ container_user }}"
+        mode: "0644"
+        content: |
+          {
+            "acmeWidgetPolicy": {
+              "allow": ["widgets.example.org"],
+              "mode": "strict",
+              "retries": 0,
+              "enabled": false
+            },
+            "northwindTheme": "light",
+            "ephemeralDropMe": "remove-me"
+          }
+      become: true
+
+    - name: Render settings.json while preserving selected existing keys
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-existing"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+          - northwindTheme
+          - missingKey
+        claude_code_additional_settings:
+          northwindTheme: dark
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks:
+          - name: "Preserve test hook"
+            action: notify
+            message: "preserve-hook"
+
+    - name: Record settings.json after the first preservation run
+      ansible.builtin.stat:
+        path: "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_first_stat
+      become: true
+
+    - name: Re-run preservation scenario to confirm idempotency
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-existing"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+          - northwindTheme
+          - missingKey
+        claude_code_additional_settings:
+          northwindTheme: dark
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks:
+          - name: "Preserve test hook"
+            action: notify
+            message: "preserve-hook"
+
+    - name: Record settings.json after the second preservation run
+      ansible.builtin.stat:
+        path: "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_second_stat
+      become: true
+
+    - name: Assert preservation scenario is idempotent on the second run
+      ansible.builtin.assert:
+        that:
+          - claude_code_preserve_second_stat.stat.checksum == claude_code_preserve_first_stat.stat.checksum
+        fail_msg: "Second run with preserved keys should leave settings.json unchanged"
+        success_msg: "Preserved settings rendering is idempotent"
+
+    - name: Run role again without preserve keys to ensure facts reset cleanly
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-reset"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys: []
+        claude_code_advanced_hooks: []
+        claude_code_simple_hooks: []
+
+    - name: Check that an unusable settings.json stops the role with a readable message
+      ansible.builtin.include_tasks: preserve-invalid.yml
+      loop:
+        - name: malformed
+          content: '{"acmeWidgetPolicy": "private-marker",}'
+        - name: non-object
+          content: '["private-marker"]'
+      loop_control:
+        loop_var: claude_code_invalid_case
+        label: "{{ claude_code_invalid_case.name }}"

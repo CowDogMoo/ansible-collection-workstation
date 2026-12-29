@@ -36,10 +36,17 @@ sys.stderr.write(msg + '\\n') if msg else None;sys.exit({% if hook.action == 'bl
 {% endfor %}
 
 {#- Settings rendered after the hooks block. Role-owned keys go first so a key in
-    claude_code_additional_settings can still override them. -#}
-{% set claude_code_settings_extra = {'skipDangerousModePermissionPrompt': claude_code_skip_dangerous_mode_permission_prompt | bool}
+    claude_code_additional_settings can still override them; preserved keys from an
+    existing settings.json are kept only when neither the role nor
+    claude_code_additional_settings sets them. -#}
+{% set claude_code_role_settings = {'skipDangerousModePermissionPrompt': claude_code_skip_dangerous_mode_permission_prompt | bool}
    | combine({'attribution': claude_code_attribution} if (claude_code_attribution | default({}) | length > 0) else {})
    | combine(claude_code_additional_settings) %}
+{% set claude_code_preserved_only = (claude_code_preserved_settings | default({}))
+   | dict2items
+   | rejectattr('key', 'in', claude_code_role_settings.keys() | list)
+   | items2dict %}
+{% set claude_code_settings_extra = claude_code_role_settings | combine(claude_code_preserved_only) %}
 
 {#- Generate hooks JSON -#}
 {

@@ -1,0 +1,54 @@
+---
+- name: Create config directory for the unusable settings.json
+  ansible.builtin.file:
+    path: "{{ container_home }}/.claude-preserve-{{ claude_code_invalid_case.name }}"
+    state: directory
+    owner: "{{ container_user }}"
+    group: "{{ container_user }}"
+    mode: "0755"
+  become: true
+
+- name: Seed the unusable settings.json
+  ansible.builtin.copy:
+    dest: "{{ container_home }}/.claude-preserve-{{ claude_code_invalid_case.name }}/settings.json"
+    owner: "{{ container_user }}"
+    group: "{{ container_user }}"
+    mode: "0644"
+    content: "{{ claude_code_invalid_case.content | string }}"
+  become: true
+
+- name: Run the role against the unusable settings.json
+  block:
+    - name: Preserve keys from the unusable settings.json
+      ansible.builtin.include_role:
+        name: cowdogmoo.workstation.claude_code
+      vars:
+        claude_code_username: "{{ container_user }}"
+        claude_code_user_home: "{{ container_home }}"
+        claude_code_config_dir: "{{ container_home }}/.claude-preserve-{{ claude_code_invalid_case.name }}"
+        claude_code_install: false
+        claude_code_manage_mcp_servers: false
+        claude_code_preserve_settings_keys:
+          - acmeWidgetPolicy
+  rescue:
+    - name: Record the role failure message
+      ansible.builtin.set_fact:
+        claude_code_invalid_message: "{{ ansible_failed_result.msg | default('') }}"
+
+- name: Read settings.json after the stopped run
+  ansible.builtin.slurp:
+    path: "{{ container_home }}/.claude-preserve-{{ claude_code_invalid_case.name }}/settings.json"
+  register: claude_code_invalid_raw
+  become: true
+
+- name: Assert the failure is readable, private, and leaves the file alone
+  vars:
+    claude_code_invalid_path: "{{ container_home }}/.claude-preserve-{{ claude_code_invalid_case.name }}/settings.json"
+  ansible.builtin.assert:
+    that:
+      - claude_code_invalid_path in claude_code_invalid_message | default('')
+      - "'acmeWidgetPolicy' in claude_code_invalid_message"
+      - "'private-marker' not in claude_code_invalid_message"
+      - "'private-marker' in (claude_code_invalid_raw.content | b64decode)"
+    fail_msg: "Unexpected result for {{ claude_code_invalid_case.name }} settings.json"
+    success_msg: "{{ claude_code_invalid_case.name }} settings.json stops the role with a readable message"

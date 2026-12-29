@@ -3,6 +3,10 @@ argument_specs:
   main:
     short_description: Manages Claude Code CLI configuration including hooks and settings
     options:
+      claude_code_preserve_settings_keys:
+        type: list
+        elements: str
+        description: Top-level settings.json keys whose existing values on the target are kept when the role does not set them.
       claude_code_manage_remote_control:
         type: bool
         description: On macOS, run claude remote-control hosts as LaunchAgents for the directories in the hosts file.

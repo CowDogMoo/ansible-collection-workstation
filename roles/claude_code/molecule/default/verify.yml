@@ -124,6 +124,8 @@
           - "'Git Workflow' in (claude_code_claude_md_content['content'] | b64decode)"
           - "'squad_commit' in (claude_code_claude_md_content['content'] | b64decode)"
           - "'--no-verify' in (claude_code_claude_md_content['content'] | b64decode)"
+          - "'1Password CLI' in (claude_code_claude_md_content['content'] | b64decode)"
+          - "'op service-account ratelimit' in (claude_code_claude_md_content['content'] | b64decode)"
         fail_msg: "CLAUDE.md does not contain expected instructions"
         success_msg: "CLAUDE.md contains all expected global instructions"
 
@@ -910,3 +912,88 @@
           - "'apiread=0' in claude_code_squad_only_probe.stdout"
         fail_msg: "squad-only rule misjudged a command: {{ claude_code_squad_only_probe.stdout }}"
         success_msg: "squad-only rule denies raw commits and PR text, allows squad and read-only commands"
+
+    # Settings key preservation: missing settings.json, existing settings.json,
+    # role override precedence, no duplicate keys, and fact reset across runs.
+    - name: Read settings.json from missing-file preservation scenario
+      ansible.builtin.slurp:
+        path: "{{ container_home }}/.claude-preserve-missing/settings.json"
+      register: claude_code_preserve_missing_raw
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Assert missing-file preservation scenario rendered cleanly
+      vars:
+        claude_code_preserve_missing_settings: "{{ claude_code_preserve_missing_raw['content'] | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - claude_code_preserve_missing_settings.theme == 'dark'
+          - "'acmeWidgetPolicy' not in claude_code_preserve_missing_settings"
+          - "'northwindFlag' not in claude_code_preserve_missing_settings"
+        fail_msg: "Missing-file preservation scenario produced unexpected settings: {{ claude_code_preserve_missing_settings }}"
+        success_msg: "Missing settings.json with preserve keys creates a clean file"
+
+    - name: Check preserved settings.json has no duplicate JSON keys
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, sys
+            def reject_dups(pairs):
+                out = {}
+                for k, v in pairs:
+                    if k in out:
+                        raise ValueError(f"duplicate key: {k}")
+                    out[k] = v
+                return out
+            with open(sys.argv[1]) as fh:
+                json.load(fh, object_pairs_hook=reject_dups)
+          - "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_dup_check
+      changed_when: false
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Read settings.json from existing-file preservation scenario
+      ansible.builtin.slurp:
+        path: "{{ container_home }}/.claude-preserve-existing/settings.json"
+      register: claude_code_preserve_existing_raw
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Assert existing-file preservation keeps listed keys and lets role values win
+      vars:
+        claude_code_preserve_existing_settings: "{{ claude_code_preserve_existing_raw['content'] | b64decode | from_json }}"
+        claude_code_preserve_expected_policy:
+          allow:
+            - widgets.example.org
+          mode: strict
+          retries: 0
+          enabled: false
+      ansible.builtin.assert:
+        that:
+          - claude_code_preserve_dup_check.rc == 0
+          - claude_code_preserve_existing_settings.acmeWidgetPolicy == claude_code_preserve_expected_policy
+          - claude_code_preserve_existing_settings.northwindTheme == 'dark'
+          - "'ephemeralDropMe' not in claude_code_preserve_existing_settings"
+          - "'missingKey' not in claude_code_preserve_existing_settings"
+          - "'PreToolUse' in claude_code_preserve_existing_settings.hooks"
+        fail_msg: "Existing-file preservation scenario produced unexpected settings: {{ claude_code_preserve_existing_settings }}"
+        success_msg: "Preserved keys are kept while role-managed keys win and unlisted keys are dropped"
+
+    - name: Read settings.json from post-preservation reset scenario
+      ansible.builtin.slurp:
+        path: "{{ container_home }}/.claude-preserve-reset/settings.json"
+      register: claude_code_preserve_reset_raw
+      become: true
+      become_user: "{{ container_user }}"
+
+    - name: Assert preserved keys do not leak into subsequent role runs
+      vars:
+        claude_code_preserve_reset_settings: "{{ claude_code_preserve_reset_raw['content'] | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - "'acmeWidgetPolicy' not in claude_code_preserve_reset_settings"
+        fail_msg: "Preserved settings leaked into a subsequent role invocation: {{ claude_code_preserve_reset_settings }}"
+        success_msg: "Preserved settings fact resets cleanly between role invocations"
