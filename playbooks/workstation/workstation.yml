@@ -203,7 +203,7 @@
 
         # Alloy configuration for log collection and shipping to Loki.
         # Rendered from templates/config.alloy.j2 after pre_tasks resolve
-        # Loki basic auth and OS-specific log paths.
+        # Loki basic auth.
         alloy_config: "{{ lookup('ansible.builtin.template', playbook_dir + '/templates/config.alloy.j2') }}"
         alloy_version: "1.10.1"
 
