@@ -31,3 +31,29 @@ antigravity_mcp_servers_base:
 antigravity_mcp_servers_extra: []
 
 antigravity_mcp_servers: "{{ antigravity_mcp_servers_base + antigravity_mcp_servers_extra }}"
+
+# Continuous workstation log shipping via Grafana Alloy -> Loki. Override any
+# toggle per host in host_vars/<hostname>.yml.
+workstation_alloy_log_level: "info"
+workstation_alloy_ship_claude_desktop: true
+workstation_alloy_claude_drop_memory_heartbeat: true
+workstation_alloy_claude_include_web_log: false
+workstation_alloy_ship_local_daemons: true
+workstation_alloy_ship_other_ai_tools: true
+workstation_alloy_ship_os_security: true
+workstation_alloy_extra_file_sources: []
+
+# Scoped macOS Unified Logging predicate for com.cowdogmoo.macos-security-log-stream.
+# Captures TCC authorization decisions/denials, Gatekeeper/syspolicy, XProtect,
+# BlockBlock, Background Task Management persistence events, and sudo/auth errors.
+workstation_alloy_macos_security_predicate: >-
+  (subsystem == "com.apple.TCC" AND (eventMessage CONTAINS "AUTHREQ_RESULT" OR eventMessage CONTAINS "Denied" OR messageType >= 16))
+  OR subsystem == "com.apple.syspolicy"
+  OR subsystem == "com.apple.XProtect"
+  OR process == "XProtect"
+  OR process == "XProtectRemediator"
+  OR subsystem CONTAINS[c] "objective-see"
+  OR (process == "BlockBlock" AND subsystem == "")
+  OR subsystem == "com.apple.backgroundtaskmanagement"
+  OR process == "sudo"
+  OR (subsystem == "com.apple.Authorization" AND messageType >= 16)

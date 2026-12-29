@@ -42,6 +42,22 @@
       when:
         - alloy_enabled | default(true) | bool
         - ansible_facts['os_family'] == 'Darwin'
+
+    # Streams scoped macOS Unified Logging security/persistence events into a
+    # logrotated NDJSON file that Alloy tails before starting or reloading Alloy.
+    - name: Manage the macOS security log stream LaunchAgent
+      ansible.builtin.include_tasks:
+        file: tasks/macos-security-log-stream.yml
+        apply:
+          tags:
+            - alloy
+            - logging
+      tags:
+        - alloy
+        - logging
+      when:
+        - alloy_enabled | default(true) | bool
+        - ansible_facts['os_family'] == 'Darwin'
   roles:
     # Bootstrap ~/.ansible.cfg + ~/.ansible/{collections,roles,fact_cache}
     # so subsequent roles (and ad-hoc runs) see a configured environment.
@@ -59,6 +75,8 @@
     # Set up logging next to ensure log directories exist for other roles
     - name: Configure logging and log rotation
       role: cowdogmoo.workstation.logging
+      tags:
+        - logging
       # For debugging
       # role: ../../roles/logging
       vars:
@@ -72,6 +90,10 @@
             owner: "{{ ansible_facts['user_id'] }}"
             group: "{{ ansible_facts['user_gid'] | default(ansible_facts['user_id']) }}"
           - path: "{{ (ansible_facts['user_dir'] | default(ansible_facts['env']['HOME'])) }}/logs"  # Non-ansible launchd agent logs
+            mode: "0755"
+            owner: "{{ ansible_facts['user_id'] }}"
+            group: "{{ ansible_facts['user_gid'] | default(ansible_facts['user_id']) }}"
+          - path: "{{ (ansible_facts['user_dir'] | default(ansible_facts['env']['HOME'])) }}/logs/macos-security"  # Scoped macOS unified log stream
             mode: "0755"
             owner: "{{ ansible_facts['user_id'] }}"
             group: "{{ ansible_facts['user_gid'] | default(ansible_facts['user_id']) }}"
@@ -136,6 +158,24 @@
             owner: "{{ ansible_facts['user_id'] }}"
             group: "{{ ansible_facts['user_gid'] | default(ansible_facts['user_id']) }}"
 
+          - name: "macos-security"
+            path: "{{ (ansible_facts['user_dir'] | default(ansible_facts['env']['HOME'])) }}/logs/macos-security/events.jsonl"
+            # Written continuously by com.cowdogmoo.macos-security-log-stream
+            # via launchd StandardOutPath (open fd with O_APPEND): copytruncate
+            # keeps the stream writing to the same inode without restart.
+            olddir: "{{ (ansible_facts['user_dir'] | default(ansible_facts['env']['HOME'])) }}/logs/macos-security/archive"
+            copytruncate: true
+            create: false
+            maxsize: "20M"
+            rotate: 3
+            frequency: "daily"
+            compress: true
+            missingok: true
+            notifempty: true
+            dateext: true
+            owner: "{{ ansible_facts['user_id'] }}"
+            group: "{{ ansible_facts['user_gid'] | default(ansible_facts['user_id']) }}"
+
         # Optional: Override default LaunchAgent settings for macOS
         logging_launchagent_label: "com.ansible.logrotate"
         logging_logrotate_log_path: "{{ (ansible_facts['user_dir'] | default(ansible_facts['env']['HOME'])) }}/ansible-logs/logrotate"
@@ -161,94 +201,10 @@
         # the task name tries to template it on all platforms
         __alloy_env_file: "/dev/null"
 
-        # Alloy configuration for log collection and shipping to Loki
-        alloy_config: |
-          // Enable debug logging to help troubleshoot
-          logging {
-            level  = "debug"
-            format = "logfmt"
-          }
-
-          // Discover and read all non-compressed host log files
-          local.file_match "ansible_logs" {
-            path_targets = [{
-              __path__ = sys.env("HOME") + "/ansible-logs/hosts/*",
-              job      = "ansible",
-              environment = "local",
-            }]
-            sync_period = "10s"
-          }
-
-          // Read logs from the discovered files
-          loki.source.file "ansible" {
-            targets    = local.file_match.ansible_logs.targets
-            forward_to = [loki.process.ansible.receiver]
-
-            // Start reading from the beginning to catch existing logs
-            tail_from_end = false
-          }
-
-          // Process logs and extract hostname from filename
-          loki.process "ansible" {
-            // Strip trailing -YYYYMMDD dateext chains so any rotated files
-            // tailing in (e.g. before olddir was wired up) don't multiply
-            // Loki's host-label cardinality.
-            stage.regex {
-              expression = ".*/hosts/(?P<extracted_hostname>.+?)(?:-[0-9]{8})*$"
-              source     = "filename"
-            }
-
-            // Drop logs from compressed files (files containing .gz)
-            stage.match {
-              selector = `{filename=~".*\\.gz.*"}`
-              action   = "drop"
-            }
-
-            // Check if it's a localhost file and create a flag
-            stage.regex {
-              expression = "^(?P<is_localhost>localhost(-[0-9]+)?)$"
-              source     = "extracted_hostname"
-            }
-
-            // Use template to set the final hostname
-            // If is_localhost exists (matches localhost pattern), use constants.hostname
-            // Otherwise use the extracted_hostname
-            stage.template {
-              source   = "final_hostname"
-              template = `{{"{{ if .is_localhost }}"}}` + constants.hostname + `{{"{{ else }}"}}{{ "{{" }} .extracted_hostname {{ "}}" }}{{"{{ end }}"}}`
-            }
-
-            // Add the processed hostname as labels
-            stage.labels {
-              values = {
-                host   = "final_hostname",
-                source = "final_hostname",
-              }
-            }
-
-            // Add static labels
-            stage.static_labels {
-              values = {
-                application  = "ansible",
-                environment  = "local",
-                service_name = "ansible",
-              }
-            }
-            forward_to = [loki.write.remote.receiver]
-          }
-
-          // Send logs to Loki
-          loki.write "remote" {
-            endpoint {
-              url = "https://loki.techvomit.xyz/loki/api/v1/push"
-          {% if workstation_alloy_loki_auth_enabled | default(false) | bool %}
-              basic_auth {
-                username      = "{{ workstation_alloy_loki_username }}"
-                password_file = "{{ workstation_alloy_loki_password_file }}"
-              }
-          {% endif %}
-            }
-          }
+        # Alloy configuration for log collection and shipping to Loki.
+        # Rendered from templates/config.alloy.j2 after pre_tasks resolve
+        # Loki basic auth and OS-specific log paths.
+        alloy_config: "{{ lookup('ansible.builtin.template', playbook_dir + '/templates/config.alloy.j2') }}"
         alloy_version: "1.10.1"
 
     - name: Setup users on workstation

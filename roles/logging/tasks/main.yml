@@ -102,7 +102,7 @@
   ansible.builtin.file:
     path: "{{ logging_logrotate_state_file }}"
     state: touch
-    mode: "0644"
+    mode: "0600"
   when:
     - logging_is_macos
     - logging_rotation_configs | length > 0

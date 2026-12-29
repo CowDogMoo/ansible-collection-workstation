@@ -1,0 +1,78 @@
+---
+# Runs on macOS to stream scoped security and persistence events from macOS
+# Unified Logging into ~/logs/macos-security/events.jsonl so Grafana Alloy can
+# ship them to Loki. Reloads only when the plist changes or isn't loaded.
+- name: Set macOS security log stream facts
+  ansible.builtin.set_fact:
+    workstation_macos_security_log_label: "com.cowdogmoo.macos-security-log-stream"
+    workstation_macos_security_user_home: "{{ ansible_facts['user_dir'] | default(ansible_facts['env']['HOME']) }}"
+    workstation_macos_security_domain: "gui/{{ ansible_facts['user_uid'] }}"
+
+- name: Set macOS security log stream paths
+  ansible.builtin.set_fact:
+    workstation_macos_security_log_dir: "{{ workstation_macos_security_user_home }}/logs/macos-security"
+    workstation_macos_security_agents_dir: "{{ workstation_macos_security_user_home }}/Library/LaunchAgents"
+    workstation_macos_security_plist_path: "{{ workstation_macos_security_user_home }}/Library/LaunchAgents/{{ workstation_macos_security_log_label }}.plist"
+
+- name: Check whether the macOS security log stream LaunchAgent is loaded
+  ansible.builtin.command:
+    cmd: "launchctl print {{ workstation_macos_security_domain }}/{{ workstation_macos_security_log_label }}"
+  register: workstation_macos_security_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configure and start the macOS security log stream LaunchAgent
+  when: workstation_alloy_ship_os_security | default(true) | bool
+  block:
+    - name: Create macOS security log and LaunchAgents directories
+      ansible.builtin.file:
+        path: "{{ workstation_macos_security_dir }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ workstation_macos_security_log_dir }}"
+        - "{{ workstation_macos_security_log_dir }}/archive"
+        - "{{ workstation_macos_security_agents_dir }}"
+      loop_control:
+        loop_var: workstation_macos_security_dir
+
+    - name: Render the macOS security log stream LaunchAgent plist
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/com.cowdogmoo.macos-security-log-stream.plist.j2"
+        dest: "{{ workstation_macos_security_plist_path }}"
+        mode: "0644"
+      register: workstation_macos_security_plist
+
+    - name: Unload the macOS security log stream LaunchAgent when its plist changed
+      ansible.builtin.command:
+        cmd: "launchctl bootout {{ workstation_macos_security_domain }}/{{ workstation_macos_security_log_label }}"
+      when:
+        - workstation_macos_security_plist is changed
+        - workstation_macos_security_loaded.rc == 0
+      changed_when: true
+
+    # bootout returns before launchd finishes tearing down the service, so retry bootstrap.
+    - name: Load the macOS security log stream LaunchAgent
+      ansible.builtin.command:
+        cmd: "launchctl bootstrap {{ workstation_macos_security_domain }} {{ workstation_macos_security_plist_path }}"
+      when: workstation_macos_security_plist is changed or workstation_macos_security_loaded.rc != 0
+      register: workstation_macos_security_bootstrap
+      until: workstation_macos_security_bootstrap.rc == 0
+      retries: 10
+      delay: 3
+      changed_when: true
+
+- name: Remove the macOS security log stream LaunchAgent when disabled
+  when: not (workstation_alloy_ship_os_security | default(true) | bool)
+  block:
+    - name: Unload the disabled macOS security log stream LaunchAgent
+      ansible.builtin.command:
+        cmd: "launchctl bootout {{ workstation_macos_security_domain }}/{{ workstation_macos_security_log_label }}"
+      when: workstation_macos_security_loaded.rc == 0
+      changed_when: true
+
+    - name: Delete the disabled macOS security log stream LaunchAgent plist
+      ansible.builtin.file:
+        path: "{{ workstation_macos_security_plist_path }}"
+        state: absent
