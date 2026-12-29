@@ -122,13 +122,15 @@ This playbook includes the following roles in order:
 
 1. **logging** - Sets up log directories and log rotation
 1. **alloy** - Configures Grafana Alloy (from `templates/config.alloy.j2`) for
-   continuous log shipping to Loki: Ansible run logs (`job="ansible"`), Claude
-   Desktop logs, Claude Remote Control and local daemon logs (`~/logs/*.log`),
-   Antigravity and Codex logs, plus OS/security events (a scoped macOS Unified
-   Logging LaunchAgent `com.cowdogmoo.macos-security-log-stream` writing
-   logrotated NDJSON on macOS, and systemd `journald` on Linux), all under
-   `job="workstation"` with per-file metadata stored as Loki v13 structured
-   metadata. Each source can be toggled in `group_vars/all.yml` or `host_vars`.
+   continuous log shipping to Loki. Ansible run logs keep `job="ansible"`;
+   everything else ships under `job="workstation"`, with credentials redacted
+   and per-file metadata stored as Loki v13 structured metadata. macOS ships
+   Claude Desktop logs, Claude Remote Control and local daemon logs
+   (`~/logs/*.log`), Antigravity and Codex logs, and security events (a scoped
+   Unified Logging LaunchAgent, `com.cowdogmoo.macos-security-log-stream`,
+   writing logrotated NDJSON). Linux ships systemd `journald` plus the existing
+   Ansible run logs pipeline, and none of the application log files. Each
+   source can be toggled in `group_vars/all.yml` or `host_vars`.
    On macOS the playbook also binds Alloy's HTTP server (admin UI) to
    `127.0.0.1:12345` through Homebrew's `etc/alloy/extra-args.txt`, and when a
    host sets `workstation_alloy_loki_username` and

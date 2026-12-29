@@ -27,13 +27,16 @@
   block:
     - name: Create macOS security log and LaunchAgents directories
       ansible.builtin.file:
-        path: "{{ workstation_macos_security_dir }}"
+        path: "{{ workstation_macos_security_dir.path }}"
         state: directory
-        mode: "0755"
+        mode: "{{ workstation_macos_security_dir.mode }}"
       loop:
-        - "{{ workstation_macos_security_log_dir }}"
-        - "{{ workstation_macos_security_log_dir }}/archive"
-        - "{{ workstation_macos_security_agents_dir }}"
+        - path: "{{ workstation_macos_security_log_dir }}"
+          mode: "0700"
+        - path: "{{ workstation_macos_security_log_dir }}/archive"
+          mode: "0755"
+        - path: "{{ workstation_macos_security_agents_dir }}"
+          mode: "0755"
       loop_control:
         loop_var: workstation_macos_security_dir
 

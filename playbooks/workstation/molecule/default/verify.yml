@@ -185,15 +185,13 @@
       loop:
         - config-darwin-auth.alloy
         - config-darwin-noauth.alloy
-        - config-linux.alloy
 
     # Whitespace-insensitive, and [^{}] keeps basic_auth a direct child of the
     # endpoint block of loki.write "remote".
-    - name: Assert the Loki endpoint and workstation pipelines rendered cleanly
+    - name: Assert the Loki endpoint carries basic auth only when enabled
       vars:
         __workstation_alloy_darwin_auth: "{{ workstation_alloy_rendered.results[0].content | b64decode }}"
         __workstation_alloy_darwin_noauth: "{{ workstation_alloy_rendered.results[1].content | b64decode }}"
-        __workstation_alloy_linux: "{{ workstation_alloy_rendered.results[2].content | b64decode }}"
         __workstation_alloy_endpoint_open: 'loki\.write\s+"remote"\s*\{\s*endpoint\s*\{[^{}]*'
         __workstation_alloy_endpoint_close: '[^{}]*\}\s*\}'
         __workstation_alloy_basic_auth: >-
@@ -207,19 +205,7 @@
           - >-
             __workstation_alloy_darwin_noauth is search(
               __workstation_alloy_endpoint_open ~ __workstation_alloy_endpoint_close)
-          - "'loki.source.file \"claude_desktop\"' in __workstation_alloy_darwin_auth"
-          - "'/Library/Logs/Claude/*.log' in __workstation_alloy_darwin_auth"
-          - "'loki.source.file \"claude_remote_control\"' in __workstation_alloy_darwin_auth"
-          - "'loki.source.file \"workstation_daemons\"' in __workstation_alloy_darwin_auth"
-          - "'loki.source.file \"antigravity\"' in __workstation_alloy_darwin_auth"
-          - "'loki.source.file \"codex\"' in __workstation_alloy_darwin_auth"
-          - "'loki.source.file \"macos_security\"' in __workstation_alloy_darwin_auth"
-          - "'stage.structured_metadata' in __workstation_alloy_darwin_auth"
-          - "'stage.label_drop' in __workstation_alloy_darwin_auth"
-          - "'/.config/Claude/logs/*.log' in __workstation_alloy_linux"
-          - "'loki.source.journal \"workstation\"' in __workstation_alloy_linux"
-          - "'macos_security' not in __workstation_alloy_linux"
-        fail_msg: "The rendered Alloy config is missing expected workstation pipelines or has the wrong loki.write endpoint"
+        fail_msg: "The rendered Alloy config has the wrong loki.write endpoint"
 
     # Converge installed the pinned Alloy 1.10.1 in the container. Its validate
     # checks syntax and that every component, block, and attribute name exists
@@ -236,6 +222,142 @@
         - config-darwin-noauth.alloy
         - config-linux.alloy
 
+    # Ship sample logs through the installed Alloy to a second Alloy that stands in
+    # for Loki and echoes what it receives. Both use scratch paths and loopback ports.
+    - name: Require a container for the log shipping check
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['system'] == 'Linux'
+          - ansible_facts['virtualization_type'] in ['docker', 'container', 'containerd', 'podman']
+        fail_msg: "The log shipping check only runs inside the Molecule container"
+
+    # A fact, not task vars: include_vars outranks task vars.
+    - name: Add an extra log source for the log shipping check
+      ansible.builtin.set_fact:
+        workstation_alloy_extra_file_sources:
+          - name: sample
+            path: "{{ workstation_alloy_test_dir.path }}/sample.log"
+            tail_from_end: false
+
+    - name: Create the sample log directories
+      ansible.builtin.file:
+        path: "{{ workstation_alloy_test_dir.path }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - Library/Logs/com.openai.codex/2026
+        - logs/macos-security
+
+    # Tokens are assembled here so no credential-shaped string sits in the repo.
+    - name: Write the sample logs and the stand-in Loki config
+      ansible.builtin.copy:
+        dest: "{{ workstation_alloy_test_dir.path }}/{{ item.path }}"
+        content: "{{ item.content }}\n"
+        mode: "0644"
+      loop:
+        - path: Library/Logs/com.openai.codex/2026/codex-0.log
+          content: >-
+            2026-01-01T00:00:00Z warning keys {{ 'sk-ant-' ~ 'a' * 20 }} {{ 'sk-' ~ 'b' * 24 }} {{ 'ghp_' ~ 'c' * 36 }}
+            {{ 'github_pat_' ~ 'd' * 30 }} {{ 'glsa_' ~ 'e' * 30 }} end
+        - path: logs/macos-security/events.jsonl
+          content: |-
+            Filtering the log data using "process == "sudo""
+            {"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer {{ 'f' * 16 }}+\/~=="}
+        - path: sample.log
+          content: "run --csrf_token {{ 'g' * 8 }}+/~== then Bearer {{ 'h' * 16 }}+/~== end"
+        - path: receiver.alloy
+          content: |
+            logging {
+              format = "json"
+            }
+            loki.source.api "stub" {
+              http {
+                listen_address = "127.0.0.1"
+                listen_port    = 13100
+              }
+              forward_to = [loki.echo.stub.receiver]
+            }
+            loki.echo "stub" { }
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Render the macOS Alloy config against the stand-in Loki
+      ansible.builtin.template:
+        src: "{{ workstation_templates_dir }}/config.alloy.j2"
+        dest: "{{ workstation_alloy_test_dir.path }}/shipper.alloy"
+        mode: "0644"
+      vars:
+        workstation_alloy_os_family: Darwin
+        workstation_alloy_loki_url: http://127.0.0.1:13100/loki/api/v1/push
+
+    - name: Ship the sample logs to the stand-in Loki
+      ansible.builtin.shell:
+        cmd: |
+          timeout 90 alloy run --disable-reporting --server.http.listen-addr=127.0.0.1:13101 \
+            --storage.path=receiver-data receiver.alloy > receiver.out 2>&1 &
+          receiver=$!
+          timeout 90 alloy run --disable-reporting --server.http.listen-addr=127.0.0.1:13102 \
+            --storage.path=shipper-data shipper.alloy > shipper.out 2>&1 &
+          shipper=$!
+          trap 'kill "$receiver" "$shipper"; wait' EXIT
+          for _ in $(seq 60); do
+            [ "$(grep -c '"entry":' receiver.out)" -ge 3 ] && exit 0
+            sleep 1
+          done
+          cat receiver.out shipper.out >&2
+          exit 1
+        chdir: "{{ workstation_alloy_test_dir.path }}"
+      environment:
+        HOME: "{{ workstation_alloy_test_dir.path }}"
+      changed_when: false
+
+    - name: Read what the stand-in Loki received
+      ansible.builtin.slurp:
+        src: "{{ workstation_alloy_test_dir.path }}/receiver.out"
+      register: workstation_alloy_received
+
+    - name: Assert the sample logs arrive labelled and redacted
+      vars:
+        __workstation_alloy_entries: >-
+          {{ (workstation_alloy_received.content | b64decode).splitlines()
+             | select('search', '"entry":') | map('from_json') | list }}
+        __workstation_alloy_entry: >-
+          {{ __workstation_alloy_entries | selectattr('labels', 'search', 'application="' ~ item.application ~ '"') | first }}
+        __workstation_alloy_labels: "{{ dict(__workstation_alloy_entry.labels | regex_findall('(\\w+)=\"([^\"]*)\"')) }}"
+      ansible.builtin.assert:
+        that:
+          - __workstation_alloy_entry.entry == item.line
+          - __workstation_alloy_labels.job == 'workstation'
+          - __workstation_alloy_labels.level | default('') == item.level
+          - "'filename' not in __workstation_alloy_labels"
+        fail_msg: "{{ item.application }} logs reached Loki with the wrong labels or an unredacted credential"
+      loop:
+        - application: codex
+          level: warn
+          line: "2026-01-01T00:00:00Z warning keys [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] end"
+        - application: macos-security
+          level: error
+          line: '{"subsystem":"com.apple.TCC","messageType":"Error","processID":1,"eventMessage":"Bearer [REDACTED]"}'
+        - application: sample
+          level: ""
+          line: "run --csrf_token [REDACTED] then Bearer [REDACTED] end"
+      loop_control:
+        label: "{{ item.application }}"
+
+    - name: Turn the other AI tools source off
+      ansible.builtin.set_fact:
+        workstation_alloy_ship_other_ai_tools: false
+
+    - name: Assert a source that is toggled off is not rendered
+      vars:
+        workstation_alloy_os_family: Darwin
+        __workstation_alloy_toggled_off: "{{ lookup('ansible.builtin.template', workstation_templates_dir ~ '/config.alloy.j2') }}"
+      ansible.builtin.assert:
+        that:
+          - __workstation_alloy_toggled_off is not search('loki\.source\.file\s+"(codex|antigravity)"')
+          - __workstation_alloy_toggled_off is search('loki\.source\.file\s+"claude_desktop"')
+        fail_msg: "Turning workstation_alloy_ship_other_ai_tools off did not remove its sources"
+
     - name: Render the macOS security log stream LaunchAgent plist
       ansible.builtin.template:
         src: "{{ workstation_templates_dir }}/com.cowdogmoo.macos-security-log-stream.plist.j2"
@@ -248,16 +370,16 @@
     - name: Validate the rendered LaunchAgent plist XML
       ansible.builtin.command:
         argv:
-          - "{{ ansible_playbook_python }}"
+          - "{{ ansible_facts['python']['executable'] }}"
           - -c
           - |
             import plistlib, sys
             data = plistlib.load(open(sys.argv[1], "rb"))
             assert data["Label"] == "com.cowdogmoo.macos-security-log-stream"
             assert data["ProgramArguments"][0:2] == ["/usr/bin/log", "stream"]
-            assert "--predicate" in data["ProgramArguments"]
-            assert "com.apple.TCC" in data["ProgramArguments"][-1]
+            assert data["ProgramArguments"][-2:] == ["--predicate", sys.argv[2]]
           - "{{ workstation_alloy_test_dir.path }}/com.cowdogmoo.macos-security-log-stream.plist"
+          - "{{ workstation_alloy_macos_security_predicate }}"
       changed_when: false
 
     - name: Remove the scratch Alloy config directory

@@ -1,3 +1,4 @@
+{% set __alloy_is_darwin = (workstation_alloy_os_family | default(ansible_facts['os_family'])) == 'Darwin' %}
 // Workstation Alloy configuration — ships Ansible run logs and continuous
 // workstation/application logs to Loki.
 
@@ -78,19 +79,17 @@ loki.process "ansible" {
 
   forward_to = [loki.write.remote.receiver]
 }
-{% if workstation_alloy_ship_claude_desktop | default(true) | bool %}
+{% if __alloy_is_darwin and (workstation_alloy_ship_claude_desktop | default(true) | bool) %}
 
-{% set __alloy_os_family = workstation_alloy_os_family | default(ansible_facts['os_family']) %}
 // ============================================================================
 // Claude Desktop logs
 // ============================================================================
-{% set __claude_log_dir = '/Library/Logs/Claude' if __alloy_os_family == 'Darwin' else '/.config/Claude/logs' %}
 {% set __claude_excludes = '{main[0-9]*.log,claude.ai-web[0-9]*.log,unknown-window[0-9]*.log,*.gz}' if (workstation_alloy_claude_include_web_log | default(false) | bool) else '{main[0-9]*.log,claude.ai-web*.log,unknown-window*.log,*.gz}' %}
 
 local.file_match "claude_desktop" {
   path_targets = [{
-    __path__         = sys.env("HOME") + "{{ __claude_log_dir }}/*.log",
-    __path_exclude__ = sys.env("HOME") + "{{ __claude_log_dir }}/{{ __claude_excludes }}",
+    __path__         = sys.env("HOME") + "/Library/Logs/Claude/*.log",
+    __path_exclude__ = sys.env("HOME") + "/Library/Logs/Claude/{{ __claude_excludes }}",
   }]
   sync_period = "10s"
 }
@@ -109,20 +108,6 @@ loki.process "claude_desktop" {
     drop_counter_reason = "claude_memory_heartbeat"
   }
 {% endif %}
-
-  // Redact common credential patterns before shipping off-host.
-  stage.replace {
-    expression = "(sk-ant-[A-Za-z0-9_-]{10,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(?i)Bearer\\s+([A-Za-z0-9._-]{16,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(gh[pousr]_[A-Za-z0-9]{20,})"
-    replace    = "[REDACTED]"
-  }
 
   stage.regex {
     source     = "filename"
@@ -167,10 +152,10 @@ loki.process "claude_desktop" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% endif %}
-{% if workstation_alloy_ship_local_daemons | default(true) | bool %}
+{% if __alloy_is_darwin and (workstation_alloy_ship_local_daemons | default(true) | bool) %}
 
 // ============================================================================
 // Claude Remote Control & local workstation daemon logs
@@ -191,19 +176,6 @@ loki.source.file "claude_remote_control" {
 }
 
 loki.process "claude_remote_control" {
-  stage.replace {
-    expression = "(sk-ant-[A-Za-z0-9_-]{10,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(?i)Bearer\\s+([A-Za-z0-9._-]{16,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(gh[pousr]_[A-Za-z0-9]{20,})"
-    replace    = "[REDACTED]"
-  }
-
   stage.regex {
     source     = "filename"
     expression = ".*/(?P<log_file>[^/]+)\\.log$"
@@ -245,7 +217,7 @@ loki.process "claude_remote_control" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 
 local.file_match "workstation_daemons" {
@@ -263,11 +235,6 @@ loki.source.file "workstation_daemons" {
 }
 
 loki.process "workstation_daemons" {
-  stage.replace {
-    expression = "(?i)Bearer\\s+([A-Za-z0-9._-]{16,})"
-    replace    = "[REDACTED]"
-  }
-
   stage.regex {
     source     = "filename"
     expression = ".*/(?P<log_file>[^/]+)\\.log$"
@@ -309,22 +276,19 @@ loki.process "workstation_daemons" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% endif %}
-{% if workstation_alloy_ship_other_ai_tools | default(true) | bool %}
+{% if __alloy_is_darwin and (workstation_alloy_ship_other_ai_tools | default(true) | bool) %}
 
 // ============================================================================
 // Other AI tools (Antigravity, Codex)
 // ============================================================================
-{% set __alloy_os_family = workstation_alloy_os_family | default(ansible_facts['os_family']) %}
-{% set __antigravity_glob = '/Library/Logs/Antigravity/*.log' if __alloy_os_family == 'Darwin' else '/.config/Antigravity/logs/**/*.log' %}
-{% set __codex_glob = '/Library/Logs/com.openai.codex/**/*.log' if __alloy_os_family == 'Darwin' else '/.codex/log/*.log' %}
 
 local.file_match "antigravity" {
   path_targets = [{
-    __path__         = sys.env("HOME") + "{{ __antigravity_glob }}",
-    __path_exclude__ = sys.env("HOME") + "{{ __antigravity_glob }}.gz",
+    __path__         = sys.env("HOME") + "/Library/Logs/Antigravity/*.log",
+    __path_exclude__ = sys.env("HOME") + "/Library/Logs/Antigravity/*.log.gz",
   }]
   sync_period = "10s"
 }
@@ -336,19 +300,6 @@ loki.source.file "antigravity" {
 }
 
 loki.process "antigravity" {
-  stage.replace {
-    expression = "--csrf_token\\s+([A-Za-z0-9-]+)"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(?i)Bearer\\s+([A-Za-z0-9._-]{16,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(gh[pousr]_[A-Za-z0-9]{20,})"
-    replace    = "[REDACTED]"
-  }
-
   stage.regex {
     source     = "filename"
     expression = ".*/(?P<log_file>[^/]+)\\.log$"
@@ -390,15 +341,15 @@ loki.process "antigravity" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 
 // Codex names per-launch logs with UUIDs and trailing digits (e.g. ...-0.log),
 // so do not exclude *[0-9].log and always drop filename from indexed labels.
 local.file_match "codex" {
   path_targets = [{
-    __path__         = sys.env("HOME") + "{{ __codex_glob }}",
-    __path_exclude__ = sys.env("HOME") + "{{ __codex_glob }}.gz",
+    __path__         = sys.env("HOME") + "/Library/Logs/com.openai.codex/**/*.log",
+    __path_exclude__ = sys.env("HOME") + "/Library/Logs/com.openai.codex/**/*.log.gz",
   }]
   sync_period = "10s"
 }
@@ -406,23 +357,11 @@ local.file_match "codex" {
 loki.source.file "codex" {
   targets       = local.file_match.codex.targets
   forward_to    = [loki.process.codex.receiver]
-  tail_from_end = true
+  // Read new files from the start so lines written before discovery are not lost.
+  tail_from_end = false
 }
 
 loki.process "codex" {
-  stage.replace {
-    expression = "(?i)Bearer\\s+([A-Za-z0-9._-]{16,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(sk-[A-Za-z0-9_-]{20,})"
-    replace    = "[REDACTED]"
-  }
-  stage.replace {
-    expression = "(gh[pousr]_[A-Za-z0-9]{20,})"
-    replace    = "[REDACTED]"
-  }
-
   stage.regex {
     source     = "filename"
     expression = ".*/(?P<log_file>[^/]+)\\.log$"
@@ -464,11 +403,11 @@ loki.process "codex" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% endif %}
 {% if workstation_alloy_ship_os_security | default(true) | bool %}
-{% if (workstation_alloy_os_family | default(ansible_facts['os_family'])) == 'Darwin' %}
+{% if __alloy_is_darwin %}
 
 // ============================================================================
 // macOS security & persistence unified log stream (fed by LaunchAgent)
@@ -484,7 +423,8 @@ local.file_match "macos_security" {
 loki.source.file "macos_security" {
   targets       = local.file_match.macos_security.targets
   forward_to    = [loki.process.macos_security.receiver]
-  tail_from_end = true
+  // Read new files from the start so lines written before discovery are not lost.
+  tail_from_end = false
 }
 
 loki.process "macos_security" {
@@ -543,7 +483,7 @@ loki.process "macos_security" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% else %}
 
@@ -592,7 +532,7 @@ loki.process "journal_workstation" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% endif %}
 {% endif %}
@@ -642,9 +582,32 @@ loki.process "extra_{{ extra.name }}" {
     }
   }
 
-  forward_to = [loki.write.remote.receiver]
+  forward_to = [loki.process.redact_workstation.receiver]
 }
 {% endfor %}
+
+// ============================================================================
+// Shared credential redaction for every job="workstation" source
+// ============================================================================
+
+// Runs after each source's own parsing. The value classes accept "\/" because
+// macOS `log stream` escapes slashes in its JSON output.
+loki.process "redact_workstation" {
+  stage.replace {
+    expression = `(sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glsa_[A-Za-z0-9_]{20,})`
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = `--csrf_token[\s=]+((?:[A-Za-z0-9._+/=~-]|\\/)+)`
+    replace    = "[REDACTED]"
+  }
+  stage.replace {
+    expression = `(?i)Bearer\s+((?:[A-Za-z0-9._+/=~-]|\\/){16,})`
+    replace    = "[REDACTED]"
+  }
+
+  forward_to = [loki.write.remote.receiver]
+}
 
 // ============================================================================
 // Shared Loki push endpoint
