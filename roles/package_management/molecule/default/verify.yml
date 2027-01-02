@@ -49,3 +49,35 @@
       when: ansible_facts["os_family"] in ['Debian', 'RedHat'] and ansible_facts["distribution"] != 'Kali'
       failed_when: package_management_distro_package_status is failed
       changed_when: false
+
+    - name: Check Kali Linux archive keyring package status
+      ansible.builtin.command: dpkg-query -W -f='${Status}' kali-archive-keyring
+      register: package_management_kali_keyring_pkg
+      changed_when: false
+      when: ansible_facts["distribution"] == 'Kali'
+
+    - name: Stat Kali Linux archive keyring files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: true
+      loop:
+        - /usr/share/keyrings/kali-archive-keyring.pgp
+        - /usr/share/keyrings/kali-archive-keyring.gpg
+      register: package_management_kali_keyring_stat
+      when: ansible_facts["distribution"] == 'Kali'
+
+    - name: Assert Kali Linux archive keyring package and file are present
+      ansible.builtin.assert:
+        that:
+          - package_management_kali_keyring_pkg.stdout == 'install ok installed'
+          - >-
+            package_management_kali_keyring_stat.results
+            | selectattr('stat.exists', 'defined')
+            | selectattr('stat.exists', 'equalto', true)
+            | selectattr('stat.isreg', 'equalto', true)
+            | selectattr('stat.size', 'gt', 0)
+            | list
+            | length > 0
+        fail_msg: "Kali archive keyring package is not installed or keyring file is missing/empty"
+        success_msg: "Kali archive keyring package is installed and keyring file is present and non-empty"
+      when: ansible_facts["distribution"] == 'Kali'

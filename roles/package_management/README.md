@@ -147,7 +147,7 @@ Manage package installations and cleanups on Debian-based and Red Hat-based syst
 
 
 - **Set DEBIAN_FRONTEND to noninteractive** (ansible.builtin.lineinfile) - Conditional
-- **Install Kali Linux archive keyring** (ansible.builtin.get_url) - Conditional
+- **Install Kali Linux archive keyring** (ansible.builtin.apt) - Conditional
 - **Install packages** (ansible.builtin.package) - Conditional
 - **Install modern CLI tools** (ansible.builtin.include_tasks) - Conditional
 - **Manage Brewfile (macOS)** (ansible.builtin.include_tasks) - Conditional
