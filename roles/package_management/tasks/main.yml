@@ -22,6 +22,10 @@
   when:
     - ansible_facts["distribution"] == 'Kali'
     - package_management_enabled | bool
+  register: package_management_kali_keyring_result
+  until: package_management_kali_keyring_result is success
+  retries: 10
+  delay: 5
 
 - name: Install packages
   become: true
