@@ -10,15 +10,22 @@
     - ansible_facts["os_family"] == 'Debian'
     - package_management_enabled | bool
 
+# Keep Kali's archive keyring current via apt so Kali manages its keyring paths
+# and symlinks. Assumes the host already has a keyring that verifies the repo
+# (Kali's April 2025 signing key or newer).
 - name: Install Kali Linux archive keyring
-  ansible.builtin.get_url:
-    url: https://archive.kali.org/archive-keyring.gpg
-    dest: /usr/share/keyrings/kali-archive-keyring.gpg
-    mode: '0644'
+  ansible.builtin.apt:
+    name: kali-archive-keyring
+    state: latest
+    update_cache: true
   become: true
   when:
     - ansible_facts["distribution"] == 'Kali'
     - package_management_enabled | bool
+  register: package_management_kali_keyring_result
+  until: package_management_kali_keyring_result is success
+  retries: 10
+  delay: 5
 
 - name: Install packages
   become: true
