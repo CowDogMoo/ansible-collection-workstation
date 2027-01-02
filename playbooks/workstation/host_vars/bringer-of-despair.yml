@@ -211,7 +211,7 @@ mise_additional_packages:
     version: "0.1.103"
   # renovate: datasource=npm depName=quota-axi
   - name: "npm:quota-axi"
-    version: "0.1.75"
+    version: "0.1.76"
   # renovate: datasource=npm depName=tasks-axi
   - name: "npm:tasks-axi"
     version: "0.2.6"
